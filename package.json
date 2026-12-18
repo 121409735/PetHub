@@ -1,0 +1,30 @@
+{
+  "name": "pethub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PetHub 桌宠插件工作台（npm workspaces 单仓）",
+  "workspaces": [
+    "apps/shell",
+    "packages/ui",
+    "packages/plugin-sdk",
+    "plugins/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @pet/shell",
+    "build": "npm run build -w @pet/shell",
+    "typecheck": "npm run typecheck -w @pet/shell",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "postinstall": "node scripts/postinstall.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}

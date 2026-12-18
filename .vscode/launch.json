@@ -1,0 +1,52 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "启动 dev（主进程 --inspect-brk=5858，渲染调试端口 9222）",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/apps/shell",
+      "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron-vite",
+      "windows": {
+        "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron-vite.cmd"
+      },
+      "runtimeArgs": ["dev", "--sourcemap", "--inspect-brk=5858", "--remote-debugging-port=9222"],
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "附加主进程（5858）",
+      "type": "node",
+      "request": "attach",
+      "port": 5858,
+      "restart": true,
+      "continueOnAttach": true,
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "附加渲染进程（9222）",
+      "type": "chrome",
+      "request": "attach",
+      "port": 9222,
+      "webRoot": "${workspaceFolder}/apps/shell/src/renderer",
+      "timeout": 60000,
+      "presentation": {
+        "hidden": true
+      }
+    }
+  ],
+  "compounds": [
+    {
+      "name": "调试全部（主进程 + 渲染进程）",
+      "configurations": [
+        "启动 dev（主进程 --inspect-brk=5858，渲染调试端口 9222）",
+        "附加主进程（5858）",
+        "附加渲染进程（9222）"
+      ],
+      "stopAll": true,
+      "presentation": {
+        "order": 1
+      }
+    }
+  ]
+}

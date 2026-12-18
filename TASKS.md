@@ -1,0 +1,80 @@
+# TASKS — PetHub 首版任务看板
+
+- 规格：[docs/specs/2026-12-17-pethub-首版规格.md](docs/specs/2026-12-17-pethub-首版规格.md)
+- 术语：[CONTEXT.md](CONTEXT.md)｜决策：[docs/adr/](docs/adr/)
+- 工单明细：[.scratch/pethub/tickets/](.scratch/pethub/tickets/)
+- 建立日期：2026-12-18
+- 状态记号：`TODO` / `DOING` / `DONE`（每片完成勾选，并附一句实际偏差）
+
+## 前沿规则
+
+按编号自上而下顺序执行即可；任何时刻，"Blocked by 全部为 DONE"的任务都在前沿，可选择并行开工。单人开发建议顺序执行。
+
+## M0 宠物壳（可见、可摸、可拖、可藏）
+
+| # | 任务 | Blocked by | 状态 |
+|---|---|---|---|
+| [001](.scratch/pethub/tickets/001-工程地基.md) | 工程地基：脚手架 / 调试 / 数据目录重定向 | 无 | DONE |
+| [002](.scratch/pethub/tickets/002-宠物窗最小闭环.md) | 桌面上出现宠物（透明置顶窗） | 001 | TODO |
+| [003](.scratch/pethub/tickets/003-动画引擎与待机状态机.md) | 动画引擎 + 待机状态机 + 深夜犯困 | 002 | TODO |
+| [004](.scratch/pethub/tickets/004-命中检测与摸头反馈.md) | 像素命中 + 点击穿透 + 摸头反馈 | 003 | TODO |
+| [005](.scratch/pethub/tickets/005-拖动与位置持久化.md) | 拖动 + 落位持久化 + 高 DPI | 004 | TODO |
+| [006](.scratch/pethub/tickets/006-隐藏托盘与右键菜单壳.md) | 双击隐藏 + 托盘 + 右键菜单壳 | 005 | TODO |
+
+**M0 出口判据**：桌上有一只有待机动画、能摸能拖能收进托盘的宠物；高 DPI 已实测。
+
+- 001 完成备注：Electron 45 惰性下载 → 加 root postinstall 桥接缓存变量并默认 npmmirror 镜像；TS 固定 6.0.x；调试为「启动 dev + 主进程 5858 / 渲染 9222 附加」
+
+## M1 插件框架（万物皆插件的地基）
+
+| # | 任务 | Blocked by | 状态 |
+|---|---|---|---|
+| [007](.scratch/pethub/tickets/007-插件最小闭环.md) | 插件最小闭环：目录 → 编译 → 菜单命令 | 006 | TODO |
+| [008](.scratch/pethub/tickets/008-面板窗与吸附.md) | 面板窗单实例 + 工作态 + 吸附趴面板 | 007 | TODO |
+| [009](.scratch/pethub/tickets/009-宿主服务http与storage.md) | HTTP 域名白名单 + storage 插件隔离 | 007 | TODO |
+| [010](.scratch/pethub/tickets/010-json-pretty与ui-kit首发.md) | json-pretty + UI Kit 首发四件套 | 008, 009 | TODO |
+| [011](.scratch/pethub/tickets/011-插件热重载.md) | 插件热重载 + 错误隔离 | 007 | TODO |
+| [012](.scratch/pethub/tickets/012-插件管理器内置插件.md) | 插件管理器（内置插件，API 试金石） | 010, 011 | TODO |
+
+**M1 出口判据**：改一行插件源码即生效；管理器可启停；坏插件不崩宿主。
+
+## M2 参考插件（API 完备性验证）
+
+| # | 任务 | Blocked by | 状态 |
+|---|---|---|---|
+| [013](.scratch/pethub/tickets/013-剪贴板历史与全局快捷键.md) | clipboard-history + pet.hotkey + 剪贴板监听 | 009, 010 | TODO |
+| [014](.scratch/pethub/tickets/014-http-sender.md) | http-sender + Kit 补输入类组件 | 009, 010 | TODO |
+| [015](.scratch/pethub/tickets/015-番茄钟与工作态覆盖.md) | pomodoro + 工作态覆盖 + 系统通知 | 008, 010 | TODO |
+| [016](.scratch/pethub/tickets/016-插件模板脚手架.md) | 插件模板脚手架（保障 30 分钟闭环） | 011, 012 | TODO |
+
+**M2 出口判据**：四个插件全部只用公共 API 写成，日常真用。
+
+## 收尾（M2 → 首版验收）
+
+| # | 任务 | Blocked by | 状态 |
+|---|---|---|---|
+| [017](.scratch/pethub/tickets/017-素材正式化.md) | 素材正式化：以 E3 主参考出七组帧 + 走路帧 | 003, 008 | TODO |
+| [018](.scratch/pethub/tickets/018-安装包与打包.md) | electron-builder 安装包 + 缓存红线验证 | 015, 016 | TODO |
+| [019](.scratch/pethub/tickets/019-首版验收演练.md) | 首版验收演练（7 天使用 + 新插件计时） | 013,014,015,017,018 | TODO |
+
+**首版完成判据（D14）**：连续 7 天真实使用 ≥5 天有记录；第 5 个插件 ≤30 分钟弹面板。
+
+## M3 可玩性（验收后推进）
+
+| # | 任务 | Blocked by | 状态 |
+|---|---|---|---|
+| [020](.scratch/pethub/tickets/020-拖入安装.md) | 拖文件夹到宠物身上即安装 | 012 | TODO |
+| [021](.scratch/pethub/tickets/021-轮盘菜单.md) | 右键轮盘菜单 | 010 | TODO |
+| [022](.scratch/pethub/tickets/022-动画包作为插件.md) | 动画包 / 皮肤作为插件 | 012, 017 | TODO |
+
+## 刻意不做（防止范围膨胀）
+
+多宠物、桌面漫游、数值养成与打工模式、吸附外部窗口、全屏自动避让、插件沙箱隔离、插件市场与自动更新、主题换肤系统、音效系统、LLM 对话、macOS/Linux 适配。
+
+## 变更记录
+
+| 日期 | 变化 |
+|---|---|
+| 2026-12-18 | 建立看板：22 片工单落盘，阻塞关系与里程碑出口判据确定 |
+| 2026-12-18 | 形象定稿改为 Q 版蓝紫旗袍少女（sample-e3，扁平插画风/蓝紫系/帧 256 起），原像素猫方案作废；同步改规格 D11、US-09、D13 与工单 002/017 |
+| 2026-12-18 | 001 工程地基完成并初始提交：workspaces 脚手架、electron-vite 三端、数据目录重定向、调试配置、vitest 冒烟 |
