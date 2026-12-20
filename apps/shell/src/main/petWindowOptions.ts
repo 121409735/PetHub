@@ -14,6 +14,7 @@ export function createPetWindowOptions(
     x,
     y,
     frame: false,
+    thickFrame: false,
     transparent: true,
     backgroundColor: '#00000000',
     hasShadow: false,
