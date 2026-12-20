@@ -1,19 +1,17 @@
 import type { BrowserWindowConstructorOptions } from 'electron'
-import { PET_SIZE } from '../shared/ipc'
-import { placeBottomRight, type WorkArea } from './placement'
+import { PET_SIZE, type Point } from '../shared/ipc'
 
 export { PET_SIZE }
 
 export function createPetWindowOptions(
-  workArea: WorkArea,
+  position: Point,
   preloadPath: string,
 ): BrowserWindowConstructorOptions {
-  const { x, y } = placeBottomRight(workArea, { width: PET_SIZE, height: PET_SIZE })
   return {
     width: PET_SIZE,
     height: PET_SIZE,
-    x,
-    y,
+    x: position.x,
+    y: position.y,
     frame: false,
     thickFrame: false,
     transparent: true,

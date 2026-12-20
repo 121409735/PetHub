@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createPetWindowOptions, PET_SIZE } from './petWindowOptions'
 
 describe('createPetWindowOptions', () => {
-  const workArea = { x: 0, y: 0, width: 1920, height: 1040 }
-  const options = createPetWindowOptions(workArea, 'C:\\preload\\index.js')
+  const options = createPetWindowOptions({ x: 1856, y: 976 }, 'C:\\preload\\index.js')
 
   it('透明无边框置顶，不占任务栏、无阴影', () => {
     expect(options.frame).toBe(false)
@@ -14,7 +13,7 @@ describe('createPetWindowOptions', () => {
     expect(options.skipTaskbar).toBe(true)
   })
 
-  it('尺寸为 64 并贴工作区右下角', () => {
+  it('尺寸为 64 并按传入落位坐标创建', () => {
     expect(options.width).toBe(PET_SIZE)
     expect(options.height).toBe(PET_SIZE)
     expect(options.x).toBe(1856)

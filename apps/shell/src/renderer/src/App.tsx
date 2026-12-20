@@ -10,6 +10,7 @@ import {
   type ClickState,
 } from './pet/click'
 import { canvasBackingSize, clientToBackingPixel } from './pet/dpi'
+import { isDragStart } from './pet/drag'
 import { isHitAtPixel, type PixelBuffer } from './pet/hit'
 import {
   animationFor,
@@ -21,7 +22,7 @@ import {
 import { isNightTime } from './pet/night'
 import { advancePlayback, startPlayback } from './pet/playback'
 import { nextSmallActionDelay } from './pet/smallAction'
-import { PET_SIZE, type PetLayout } from '../../shared/ipc'
+import { PET_SIZE, type PetLayout, type Point } from '../../shared/ipc'
 
 const atlas: PetAtlas = parseAtlas(atlasJson)
 const BUBBLE_DURATION_MS = 1800
@@ -33,6 +34,7 @@ export function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [layout, setLayout] = useState<PetLayout>(INITIAL_LAYOUT)
   const [bubbleText, setBubbleText] = useState<string | null>(null)
+  const [dragging, setDragging] = useState(false)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -64,6 +66,8 @@ export function App() {
     let lastDrawKey = ''
     let interactive = false
     let pressing = false
+    let isDragging = false
+    let downPoint: Point | null = null
     let clickState: ClickState = createClickState()
     let doubleTimer: number | null = null
     let bubbleTimer: number | null = null
@@ -135,7 +139,18 @@ export function App() {
     const menuOpen = (): boolean => overlay !== null && overlay.kind === 'menu'
 
     const onMouseMove = (event: MouseEvent): void => {
-      if (menuOpen() || pressing) return
+      if (menuOpen()) return
+      if (pressing && !isDragging && downPoint !== null) {
+        if (isDragStart(downPoint, { x: event.screenX, y: event.screenY })) {
+          isDragging = true
+          downPoint = null
+          setDragging(true)
+          host.dragStart()
+          dispatch({ type: 'dragStart' })
+        }
+        return
+      }
+      if (pressing || isDragging) return
       syncInteractive(hitTest(event.clientX, event.clientY))
     }
 
@@ -143,18 +158,29 @@ export function App() {
       if (event.button !== 0 || menuOpen()) return
       if (!hitTest(event.clientX, event.clientY)) return
       pressing = true
+      downPoint = { x: event.screenX, y: event.screenY }
       syncInteractive(true)
     }
 
     const onMouseUp = (event: MouseEvent): void => {
       if (event.button !== 0 || !pressing) return
       pressing = false
-      triggerClick()
+      downPoint = null
+      if (isDragging) {
+        isDragging = false
+        setDragging(false)
+        host.dragEnd()
+        dispatch({ type: 'dragEnd' })
+      } else {
+        triggerClick()
+      }
       syncInteractive(hitTest(event.clientX, event.clientY))
     }
 
     const onMouseLeave = (): void => {
+      if (isDragging) return
       pressing = false
+      downPoint = null
       syncInteractive(false)
     }
 
@@ -231,7 +257,7 @@ export function App() {
     <div className="pet-root">
       <canvas
         ref={canvasRef}
-        className="pet-canvas"
+        className={dragging ? 'pet-canvas pet-canvas--dragging' : 'pet-canvas'}
         style={{
           left: `${layout.petOffset.x}px`,
           top: `${layout.petOffset.y}px`,
