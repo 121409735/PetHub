@@ -1,5 +1,257 @@
-import { PetCanvas } from './PetCanvas'
+import { useEffect, useRef, useState } from 'react'
+import atlasJson from './assets/pet/placeholder-atlas.json'
+import sheetUrl from './assets/pet/placeholder-sheet.png'
+import { frameRect, parseAtlas, type PetAtlas } from './pet/atlas'
+import {
+  DEFAULT_CLICK_TIMINGS,
+  createClickState,
+  handleClick,
+  resolvePendingDouble,
+  type ClickState,
+} from './pet/click'
+import { canvasBackingSize, clientToBackingPixel } from './pet/dpi'
+import { isHitAtPixel, type PixelBuffer } from './pet/hit'
+import {
+  animationFor,
+  createMachineState,
+  transition,
+  type PetMachineEvent,
+  type PetMachineState,
+} from './pet/machine'
+import { isNightTime } from './pet/night'
+import { advancePlayback, startPlayback } from './pet/playback'
+import { nextSmallActionDelay } from './pet/smallAction'
+import { PET_SIZE, type PetLayout } from '../../shared/ipc'
+
+const atlas: PetAtlas = parseAtlas(atlasJson)
+const BUBBLE_DURATION_MS = 1800
+const PETTED_LINE = '嘿嘿，摸摸头～'
+const ANNOYED_LINE = '别戳啦！'
+const INITIAL_LAYOUT: PetLayout = { petOffset: { x: 0, y: 0 }, overlay: null }
 
 export function App() {
-  return <PetCanvas />
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [layout, setLayout] = useState<PetLayout>(INITIAL_LAYOUT)
+  const [bubbleText, setBubbleText] = useState<string | null>(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+
+    const host = window.petHost
+    let layout: PetLayout = INITIAL_LAYOUT
+    let overlay = layout.overlay
+
+    const unsubscribe = host.onLayout((next) => {
+      layout = next
+      overlay = next.overlay
+      setLayout(next)
+    })
+
+    const sheet = new Image()
+    sheet.src = sheetUrl
+
+    let raf = 0
+    let lastTs: number | null = null
+    let machine: PetMachineState = createMachineState(isNightTime(new Date()))
+    let playback = startPlayback(animationFor(machine))
+    let nextSmallActionAt = performance.now() + nextSmallActionDelay(Math.random)
+
+    let hitPixels: PixelBuffer | null = null
+    let hitBacking = 0
+    let lastDrawKey = ''
+    let interactive = false
+    let pressing = false
+    let clickState: ClickState = createClickState()
+    let doubleTimer: number | null = null
+    let bubbleTimer: number | null = null
+
+    const syncInteractive = (next: boolean): void => {
+      if (next === interactive) return
+      interactive = next
+      host.setInteractive(next)
+    }
+
+    const showBubble = (text: string): void => {
+      setBubbleText(text)
+      if (overlay === null) host.openBubble()
+      if (bubbleTimer !== null) window.clearTimeout(bubbleTimer)
+      bubbleTimer = window.setTimeout(() => {
+        bubbleTimer = null
+        setBubbleText(null)
+        if (overlay !== null && overlay.kind === 'bubble') host.closeBubble()
+      }, BUBBLE_DURATION_MS)
+    }
+
+    const dispatch = (event: PetMachineEvent): void => {
+      const result = transition(machine, event)
+      if (!result.accepted) return
+      const before = animationFor(machine)
+      machine = result.state
+      const after = animationFor(machine)
+      const restart =
+        after !== before ||
+        (event.type === 'petted' && after === 'pet') ||
+        (event.type === 'annoyedStrike' && after === 'annoyed')
+      if (restart) playback = startPlayback(after)
+    }
+
+    const triggerClick = (): void => {
+      if (doubleTimer !== null) {
+        window.clearTimeout(doubleTimer)
+        doubleTimer = null
+      }
+      const result = handleClick(clickState, performance.now())
+      clickState = result.state
+      if (result.event === 'single') {
+        dispatch({ type: 'petted' })
+        showBubble(PETTED_LINE)
+      } else if (result.event === 'annoyed') {
+        dispatch({ type: 'annoyedStrike' })
+        showBubble(ANNOYED_LINE)
+      } else if (result.event === 'pendingDouble') {
+        doubleTimer = window.setTimeout(() => {
+          doubleTimer = null
+          const resolved = resolvePendingDouble(clickState, performance.now())
+          clickState = resolved.state
+          if (resolved.double) host.hideToTray()
+        }, DEFAULT_CLICK_TIMINGS.doubleThresholdMs + 30)
+      }
+    }
+
+    const hitTest = (clientX: number, clientY: number): boolean => {
+      if (hitPixels === null) return false
+      const point = clientToBackingPixel(
+        clientX - layout.petOffset.x,
+        clientY - layout.petOffset.y,
+        PET_SIZE,
+        hitBacking,
+      )
+      return point !== null && isHitAtPixel(hitPixels, point.x, point.y)
+    }
+
+    const menuOpen = (): boolean => overlay !== null && overlay.kind === 'menu'
+
+    const onMouseMove = (event: MouseEvent): void => {
+      if (menuOpen() || pressing) return
+      syncInteractive(hitTest(event.clientX, event.clientY))
+    }
+
+    const onMouseDown = (event: MouseEvent): void => {
+      if (event.button !== 0 || menuOpen()) return
+      if (!hitTest(event.clientX, event.clientY)) return
+      pressing = true
+      syncInteractive(true)
+    }
+
+    const onMouseUp = (event: MouseEvent): void => {
+      if (event.button !== 0 || !pressing) return
+      pressing = false
+      triggerClick()
+      syncInteractive(hitTest(event.clientX, event.clientY))
+    }
+
+    const onMouseLeave = (): void => {
+      pressing = false
+      syncInteractive(false)
+    }
+
+    const onContextMenu = (event: MouseEvent): void => {
+      event.preventDefault()
+    }
+
+    document.addEventListener('mousemove', onMouseMove)
+    document.addEventListener('mousedown', onMouseDown)
+    document.addEventListener('mouseup', onMouseUp)
+    document.addEventListener('mouseleave', onMouseLeave)
+    document.addEventListener('contextmenu', onContextMenu)
+
+    const frame = (ts: number): void => {
+      const dt = lastTs === null ? 0 : Math.min(100, ts - lastTs)
+      lastTs = ts
+
+      const night = isNightTime(new Date())
+      if (night !== machine.night) dispatch({ type: 'nightChange', night })
+      if (machine.phase === 'idle' && ts >= nextSmallActionAt) {
+        dispatch({ type: 'smallActionDue' })
+        nextSmallActionAt = ts + nextSmallActionDelay(Math.random)
+      }
+
+      const animName = animationFor(machine)
+      const step = advancePlayback(playback, atlas.animations[animName], dt)
+      playback = step.playback
+
+      if (sheet.complete && sheet.naturalWidth > 0) {
+        const backing = canvasBackingSize(PET_SIZE, window.devicePixelRatio)
+        const drawKey = `${step.frameSlot}:${backing}`
+        if (drawKey !== lastDrawKey) {
+          lastDrawKey = drawKey
+          if (canvas.width !== backing || canvas.height !== backing) {
+            canvas.width = backing
+            canvas.height = backing
+          }
+          const scale = backing / PET_SIZE
+          ctx.setTransform(scale, 0, 0, scale, 0, 0)
+          ctx.clearRect(0, 0, PET_SIZE, PET_SIZE)
+          const rect = frameRect(atlas, step.frameSlot)
+          ctx.drawImage(sheet, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, PET_SIZE, PET_SIZE)
+          hitBacking = backing
+          hitPixels = ctx.getImageData(0, 0, backing, backing)
+        }
+      }
+
+      if (step.justFinished) dispatch({ type: 'animationDone' })
+      raf = requestAnimationFrame(frame)
+    }
+
+    raf = requestAnimationFrame(frame)
+
+    return () => {
+      cancelAnimationFrame(raf)
+      unsubscribe()
+      if (doubleTimer !== null) window.clearTimeout(doubleTimer)
+      if (bubbleTimer !== null) window.clearTimeout(bubbleTimer)
+      document.removeEventListener('mousemove', onMouseMove)
+      document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('mouseup', onMouseUp)
+      document.removeEventListener('mouseleave', onMouseLeave)
+      document.removeEventListener('contextmenu', onContextMenu)
+    }
+  }, [])
+
+  const bubble =
+    layout.overlay !== null && layout.overlay.kind === 'bubble' && bubbleText !== null
+      ? layout.overlay
+      : null
+  const bubbleAbove = bubble !== null && bubble.offset.y + bubble.size.height <= layout.petOffset.y
+
+  return (
+    <div className="pet-root">
+      <canvas
+        ref={canvasRef}
+        className="pet-canvas"
+        style={{
+          left: `${layout.petOffset.x}px`,
+          top: `${layout.petOffset.y}px`,
+          width: `${PET_SIZE}px`,
+          height: `${PET_SIZE}px`,
+        }}
+      />
+      {bubble !== null && (
+        <div
+          className={`pet-bubble ${bubbleAbove ? 'pet-bubble--above' : 'pet-bubble--below'}`}
+          style={{
+            left: `${bubble.offset.x}px`,
+            top: `${bubble.offset.y}px`,
+            width: `${bubble.size.width}px`,
+            height: `${bubble.size.height}px`,
+          }}
+        >
+          {bubbleText}
+        </div>
+      )}
+    </div>
+  )
 }

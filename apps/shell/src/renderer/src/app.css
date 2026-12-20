@@ -1,0 +1,53 @@
+.pet-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.pet-canvas {
+  position: absolute;
+  display: block;
+  cursor: pointer;
+}
+
+.pet-bubble {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  background: #ffffff;
+  color: #3b3670;
+  border: 2px solid #2e2a5a;
+  border-radius: 12px;
+  font:
+    600 13px/1 system-ui,
+    'Segoe UI',
+    'Microsoft YaHei',
+    sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  user-select: none;
+  box-shadow: 0 2px 8px rgba(46, 42, 90, 0.18);
+}
+
+.pet-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  margin-left: -6px;
+  border: 6px solid transparent;
+}
+
+.pet-bubble--above::after {
+  top: 100%;
+  border-top: 8px solid #2e2a5a;
+}
+
+.pet-bubble--below::after {
+  bottom: 100%;
+  border-bottom: 8px solid #2e2a5a;
+}
