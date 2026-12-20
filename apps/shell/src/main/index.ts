@@ -1,19 +1,16 @@
 import { join } from 'node:path'
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, Menu, screen } from 'electron'
 import { APP_DATA_DIR } from './appPaths'
+import { createPetWindowOptions } from './petWindowOptions'
 
 app.setPath('userData', APP_DATA_DIR)
 
 function createWindow(): void {
-  const win = new BrowserWindow({
-    width: 900,
-    height: 600,
-    show: false,
-    title: 'PetHub',
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-    },
-  })
+  const { workArea } = screen.getPrimaryDisplay()
+  const win = new BrowserWindow(
+    createPetWindowOptions(workArea, join(__dirname, '../preload/index.js')),
+  )
+  Menu.setApplicationMenu(null)
 
   win.on('ready-to-show', () => {
     win.show()

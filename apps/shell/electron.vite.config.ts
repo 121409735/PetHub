@@ -10,5 +10,9 @@ export default defineConfig({
   },
   renderer: {
     plugins: [react()],
+    build: {
+      // 渲染层 CSP 为 default-src 'self'，小图不可内联成 data URL
+      assetsInlineLimit: 0,
+    },
   },
 })
