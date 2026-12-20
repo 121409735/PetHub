@@ -155,7 +155,14 @@ export function App() {
     }
 
     const onMouseDown = (event: MouseEvent): void => {
-      if (event.button !== 0 || menuOpen()) return
+      if (menuOpen()) {
+        const target = event.target
+        if (!(target instanceof Element) || target.closest('.pet-menu') === null) {
+          host.closeMenu()
+        }
+        return
+      }
+      if (event.button !== 0) return
       if (!hitTest(event.clientX, event.clientY)) return
       pressing = true
       downPoint = { x: event.screenX, y: event.screenY }
@@ -186,6 +193,21 @@ export function App() {
 
     const onContextMenu = (event: MouseEvent): void => {
       event.preventDefault()
+      if (menuOpen()) return
+      if (!hitTest(event.clientX, event.clientY)) return
+      if (overlay !== null && overlay.kind === 'bubble') {
+        if (bubbleTimer !== null) {
+          window.clearTimeout(bubbleTimer)
+          bubbleTimer = null
+        }
+        setBubbleText(null)
+        host.closeBubble()
+      }
+      host.openMenu()
+    }
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && menuOpen()) host.closeMenu()
     }
 
     document.addEventListener('mousemove', onMouseMove)
@@ -193,6 +215,7 @@ export function App() {
     document.addEventListener('mouseup', onMouseUp)
     document.addEventListener('mouseleave', onMouseLeave)
     document.addEventListener('contextmenu', onContextMenu)
+    document.addEventListener('keydown', onKeyDown)
 
     const frame = (ts: number): void => {
       const dt = lastTs === null ? 0 : Math.min(100, ts - lastTs)
@@ -244,6 +267,7 @@ export function App() {
       document.removeEventListener('mouseup', onMouseUp)
       document.removeEventListener('mouseleave', onMouseLeave)
       document.removeEventListener('contextmenu', onContextMenu)
+      document.removeEventListener('keydown', onKeyDown)
     }
   }, [])
 
@@ -252,6 +276,7 @@ export function App() {
       ? layout.overlay
       : null
   const bubbleAbove = bubble !== null && bubble.offset.y + bubble.size.height <= layout.petOffset.y
+  const menu = layout.overlay !== null && layout.overlay.kind === 'menu' ? layout.overlay : null
 
   return (
     <div className="pet-root">
@@ -276,6 +301,55 @@ export function App() {
           }}
         >
           {bubbleText}
+        </div>
+      )}
+      {menu !== null && (
+        <div
+          className="pet-menu"
+          role="menu"
+          style={{
+            left: `${menu.offset.x}px`,
+            top: `${menu.offset.y}px`,
+            width: `${menu.size.width}px`,
+            height: `${menu.size.height}px`,
+          }}
+        >
+          <div
+            className="pet-menu__item pet-menu__item--disabled"
+            role="menuitem"
+            aria-disabled="true"
+          >
+            <span className="pet-menu__icon" aria-hidden="true" />
+            <span className="pet-menu__label">暂无插件命令</span>
+          </div>
+          <div className="pet-menu__divider" role="separator" />
+          <button
+            type="button"
+            className="pet-menu__item"
+            role="menuitem"
+            onClick={() => window.petHost.menuAction('about')}
+          >
+            <span className="pet-menu__icon pet-menu__icon--about" aria-hidden="true" />
+            <span className="pet-menu__label">关于 PetHub</span>
+          </button>
+          <button
+            type="button"
+            className="pet-menu__item"
+            role="menuitem"
+            onClick={() => window.petHost.menuAction('hide')}
+          >
+            <span className="pet-menu__icon pet-menu__icon--hide" aria-hidden="true" />
+            <span className="pet-menu__label">收进托盘</span>
+          </button>
+          <button
+            type="button"
+            className="pet-menu__item"
+            role="menuitem"
+            onClick={() => window.petHost.menuAction('quit')}
+          >
+            <span className="pet-menu__icon pet-menu__icon--quit" aria-hidden="true" />
+            <span className="pet-menu__label">退出 PetHub</span>
+          </button>
         </div>
       )}
     </div>

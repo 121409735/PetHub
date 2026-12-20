@@ -55,3 +55,83 @@
   bottom: 100%;
   border-bottom: 8px solid #2e2a5a;
 }
+
+.pet-menu {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0;
+  background: #ffffff;
+  color: #3b3670;
+  border: 2px solid #2e2a5a;
+  border-radius: 12px;
+  font:
+    500 13px/1 system-ui,
+    'Segoe UI',
+    'Microsoft YaHei',
+    sans-serif;
+  user-select: none;
+  box-shadow: 0 4px 14px rgba(46, 42, 90, 0.22);
+  overflow: hidden;
+}
+
+.pet-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+}
+
+button.pet-menu__item:hover {
+  background: #efedff;
+}
+
+.pet-menu__item--disabled {
+  color: #b6b3cc;
+  cursor: default;
+}
+
+.pet-menu__label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-menu__icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1.5px solid currentColor;
+  box-sizing: border-box;
+}
+
+.pet-menu__icon--about {
+  border-radius: 50%;
+}
+
+.pet-menu__icon--hide {
+  border-bottom-width: 3px;
+}
+
+.pet-menu__icon--quit {
+  border-color: #d4574f;
+}
+
+.pet-menu__divider {
+  height: 1px;
+  margin: 4px 12px;
+  background: #e2e0f2;
+}
