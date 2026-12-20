@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import placeholderUrl from './assets/placeholder-idle.png'
 
-const SIZE = 256
+const SIZE = 64
 
 export function PetCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null)

@@ -14,11 +14,11 @@ describe('createPetWindowOptions', () => {
     expect(options.skipTaskbar).toBe(true)
   })
 
-  it('尺寸为 256 并贴工作区右下角', () => {
+  it('尺寸为 64 并贴工作区右下角', () => {
     expect(options.width).toBe(PET_SIZE)
     expect(options.height).toBe(PET_SIZE)
-    expect(options.x).toBe(1664)
-    expect(options.y).toBe(784)
+    expect(options.x).toBe(1856)
+    expect(options.y).toBe(976)
   })
 
   it('不可缩放 / 最大化 / 最小化 / 全屏，创建时不立即显示', () => {

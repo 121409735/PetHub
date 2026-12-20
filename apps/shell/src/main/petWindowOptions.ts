@@ -1,7 +1,7 @@
 import type { BrowserWindowConstructorOptions } from 'electron'
 import { placeBottomRight, type WorkArea } from './placement'
 
-export const PET_SIZE = 256
+export const PET_SIZE = 64
 
 export function createPetWindowOptions(
   workArea: WorkArea,
