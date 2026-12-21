@@ -73,7 +73,8 @@
     sans-serif;
   user-select: none;
   box-shadow: 0 4px 14px rgba(46, 42, 90, 0.22);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .pet-menu__item {

@@ -22,7 +22,7 @@ import {
 import { isNightTime } from './pet/night'
 import { advancePlayback, startPlayback } from './pet/playback'
 import { nextSmallActionDelay } from './pet/smallAction'
-import { PET_SIZE, type PetLayout, type Point } from '../../shared/ipc'
+import { PET_SIZE, type MenuCommand, type PetLayout, type Point } from '../../shared/ipc'
 
 const atlas: PetAtlas = parseAtlas(atlasJson)
 const BUBBLE_DURATION_MS = 1800
@@ -35,6 +35,20 @@ export function App() {
   const [layout, setLayout] = useState<PetLayout>(INITIAL_LAYOUT)
   const [bubbleText, setBubbleText] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [commands, setCommands] = useState<MenuCommand[]>([])
+
+  useEffect(() => {
+    const host = window.petHost
+    let cancelled = false
+    void host.getCommands().then((list) => {
+      if (!cancelled) setCommands(list)
+    })
+    const unsubscribe = host.onCommands((list) => setCommands(list))
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -314,14 +328,29 @@ export function App() {
             height: `${menu.size.height}px`,
           }}
         >
-          <div
-            className="pet-menu__item pet-menu__item--disabled"
-            role="menuitem"
-            aria-disabled="true"
-          >
-            <span className="pet-menu__icon" aria-hidden="true" />
-            <span className="pet-menu__label">暂无插件命令</span>
-          </div>
+          {commands.length === 0 ? (
+            <div
+              className="pet-menu__item pet-menu__item--disabled"
+              role="menuitem"
+              aria-disabled="true"
+            >
+              <span className="pet-menu__icon" aria-hidden="true" />
+              <span className="pet-menu__label">暂无插件命令</span>
+            </div>
+          ) : (
+            commands.map((cmd) => (
+              <button
+                key={cmd.id}
+                type="button"
+                className="pet-menu__item"
+                role="menuitem"
+                onClick={() => window.petHost.runCommand(cmd.id)}
+              >
+                <span className="pet-menu__icon" aria-hidden="true" data-icon={cmd.icon} />
+                <span className="pet-menu__label">{cmd.label}</span>
+              </button>
+            ))
+          )}
           <div className="pet-menu__divider" role="separator" />
           <button
             type="button"

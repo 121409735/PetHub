@@ -1,0 +1,7 @@
+{
+  "id": "compile-error",
+  "name": "Compile Error",
+  "version": "0.1.0",
+  "icon": "bug",
+  "permissions": []
+}

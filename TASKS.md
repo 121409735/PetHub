@@ -29,12 +29,13 @@
 - 004 完成备注：命中/点击/DPI 纯函数 + 60ms 穿透节流 + 窗口扩展式气泡（160×44）；点击消歧：首击单、二击待定、三击取消待定按连戳；真机穿透与置顶待人工目视
 - 005 完成备注：拖动由主进程 16ms 轮询光标实现，松手写 D:\Data\PetHub\settings.json，启动读取并钳制；显示器变化自动回收；150% DPI 下拖动/边界/持久化/损坏回退实测通过
 - 006 完成备注：隐藏用 win.destroy 释放 renderer，托盘占位图标 + 左键/双击唤回；右键菜单壳自定义渲染（禁用项/图标位）+ Esc/点外/失焦关闭；CDP 实测收进托盘后 renderer 退出；托盘与弹窗观感待人工目视
+- 007 完成备注：main/plugins 五文件（zod 清单校验、esbuild 打包 cjs 落 D:\Data\PetHub\plugin-build、createRequire 加载、命令缓冲后原子入册）；SDK 门面 definePlugin + pet.command；右键菜单按注册表渲染、高度随命令数变化；内置 plugins/echo；CDP 实测 echo 命令菜单与执行、坏插件（编译错误/运行抛错）隔离且只报结构化错误
 
 ## M1 插件框架（万物皆插件的地基）
 
 | # | 任务 | Blocked by | 状态 |
 |---|---|---|---|
-| [007](.scratch/pethub/tickets/007-插件最小闭环.md) | 插件最小闭环：目录 → 编译 → 菜单命令 | 006 | TODO |
+| [007](.scratch/pethub/tickets/007-插件最小闭环.md) | 插件最小闭环：目录 → 编译 → 菜单命令 | 006 | DONE |
 | [008](.scratch/pethub/tickets/008-面板窗与吸附.md) | 面板窗单实例 + 工作态 + 吸附趴面板 | 007 | TODO |
 | [009](.scratch/pethub/tickets/009-宿主服务http与storage.md) | HTTP 域名白名单 + storage 插件隔离 | 007 | TODO |
 | [010](.scratch/pethub/tickets/010-json-pretty与ui-kit首发.md) | json-pretty + UI Kit 首发四件套 | 008, 009 | TODO |
@@ -88,3 +89,4 @@
 | 2026-12-20 | 004 命中检测与摸头反馈完成：alpha 命中 + 穿透节流 + 摸头/不耐烦 + 气泡框架 |
 | 2026-12-20 | 005 拖动与位置持久化完成：主进程光标轮询拖动 + settings 读写 + 边界钳制/多屏归属 + 高 DPI 重排 |
 | 2026-12-20 | 006 双击隐藏、托盘与右键菜单壳完成：M0 宠物壳全部收口（待人工目视托盘/弹窗） |
+| 2026-12-21 | 007 插件最小闭环完成：目录扫描 + zod 校验 + esbuild 编译 + 命令注册表接入右键菜单，echo 内置插件与坏插件隔离实测通过 |

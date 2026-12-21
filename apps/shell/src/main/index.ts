@@ -24,13 +24,16 @@ import {
 import { clampToWorkArea, resolvePetPosition, workAreaAt, type WorkArea } from './placement'
 import { loadSettings, savePetPosition } from './settings'
 import { createCleanupRegistry, shouldQuitOnWindowAllClosed } from './lifecycle'
+import { loadPlugins } from './plugins/loader'
+import { PluginRegistry } from './plugins/registry'
 import {
   BUBBLE_SIZE,
-  CONTEXT_MENU_SIZE,
+  contextMenuSize,
   IPC,
   type OverlayKind,
   type PetLayout,
   type Point,
+  type Size,
 } from '../shared/ipc'
 
 app.setPath('userData', APP_DATA_DIR)
@@ -43,6 +46,7 @@ const MENU_ACTIONS = ['about', 'hide', 'quit'] as const
 interface OverlayState {
   kind: OverlayKind
   layout: OverlayLayoutResult
+  size: Size
 }
 
 interface PetWindow {
@@ -59,7 +63,20 @@ let pet: PetWindow | null = null
 let tray: Tray | null = null
 let hiddenToTray = false
 let isQuitting = false
+let pluginRegistry = new PluginRegistry()
 const cleanup = createCleanupRegistry()
+
+function builtinPluginsRoot(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'plugins')
+    : join(app.getAppPath(), '../../plugins')
+}
+
+function sdkEntryPath(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'plugin-sdk', 'index.ts')
+    : join(app.getAppPath(), '../../packages/plugin-sdk/src/index.ts')
+}
 
 function primaryWorkArea(): WorkArea {
   return screen.getPrimaryDisplay().workArea
@@ -83,8 +100,7 @@ function toLayout(petWindow: PetWindow): PetLayout {
   if (petWindow.overlay === null) {
     return { petOffset: { x: 0, y: 0 }, overlay: null }
   }
-  const { kind, layout } = petWindow.overlay
-  const size = kind === 'bubble' ? BUBBLE_SIZE : CONTEXT_MENU_SIZE
+  const { kind, layout, size } = petWindow.overlay
   return {
     petOffset: layout.petOffset,
     overlay: {
@@ -261,7 +277,9 @@ function createTray(): void {
   })
 }
 
-function currentPetWindow(event: Electron.IpcMainEvent): PetWindow | null {
+function currentPetWindow(
+  event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent,
+): PetWindow | null {
   if (!pet || pet.win.isDestroyed()) return null
   if (event.sender !== pet.win.webContents) return null
   return pet
@@ -320,6 +338,7 @@ ipcMain.on(IPC.openBubble, (event) => {
   openOverlay(petWindow, {
     kind: 'bubble',
     layout: layoutBubble(petWindow.baseRect, BUBBLE_SIZE, workAreaForPoint(petCenter(petWindow))),
+    size: BUBBLE_SIZE,
   })
 })
 
@@ -332,13 +351,11 @@ ipcMain.on(IPC.closeBubble, (event) => {
 ipcMain.on(IPC.openMenu, (event) => {
   const petWindow = currentPetWindow(event)
   if (!petWindow || petWindow.overlay !== null || petWindow.dragTimer !== null) return
+  const menuSize = contextMenuSize(pluginRegistry.menuCommands().length)
   openOverlay(petWindow, {
     kind: 'menu',
-    layout: layoutContextMenu(
-      petWindow.baseRect,
-      CONTEXT_MENU_SIZE,
-      workAreaForPoint(petCenter(petWindow)),
-    ),
+    layout: layoutContextMenu(petWindow.baseRect, menuSize, workAreaForPoint(petCenter(petWindow))),
+    size: menuSize,
   })
 })
 
@@ -378,6 +395,30 @@ ipcMain.on(IPC.hideToTray, (event) => {
   hidePetToTray()
 })
 
+ipcMain.handle(IPC.getCommands, (event) => {
+  if (!currentPetWindow(event)) return []
+  return pluginRegistry.menuCommands()
+})
+
+ipcMain.on(IPC.runCommand, (event, commandId: unknown) => {
+  const petWindow = currentPetWindow(event)
+  if (!petWindow || typeof commandId !== 'string') return
+  const command = pluginRegistry.findCommand(commandId)
+  if (!command) return
+  resetOverlay(petWindow)
+  Promise.resolve()
+    .then(() => command.run())
+    .catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : String(err)
+      pluginRegistry.recordError({
+        pluginId: command.pluginId,
+        stage: 'runtime',
+        message: `命令「${command.label}」执行失败：${message}`,
+      })
+      console.error(`[plugins] ${command.pluginId} 命令执行失败：${message}`)
+    })
+})
+
 function reflowPetIntoWorkArea(): void {
   if (!pet || pet.win.isDestroyed()) return
   stopDrag(pet)
@@ -393,9 +434,14 @@ function reflowPetIntoWorkArea(): void {
   persistPetPosition(pet)
 }
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
   createTray()
+  pluginRegistry = await loadPlugins({
+    roots: [builtinPluginsRoot(), join(APP_DATA_DIR, 'plugins')],
+    buildDir: join(APP_DATA_DIR, 'plugin-build'),
+    sdkEntry: sdkEntryPath(),
+  })
   createWindow()
 
   screen.on('display-metrics-changed', reflowPetIntoWorkArea)

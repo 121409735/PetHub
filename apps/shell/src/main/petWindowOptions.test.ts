@@ -13,7 +13,7 @@ describe('createPetWindowOptions', () => {
     expect(options.skipTaskbar).toBe(true)
   })
 
-  it('尺寸为 64 并按传入落位坐标创建', () => {
+  it('尺寸为 PET_SIZE 并按传入落位坐标创建', () => {
     expect(options.width).toBe(PET_SIZE)
     expect(options.height).toBe(PET_SIZE)
     expect(options.x).toBe(1856)

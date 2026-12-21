@@ -1,0 +1,7 @@
+{
+  "id": "echo-fixture",
+  "name": "Echo Fixture",
+  "version": "0.1.0",
+  "icon": "message",
+  "permissions": []
+}

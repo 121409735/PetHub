@@ -1,5 +1,11 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { IPC, type PetHostApi, type PetLayout, type PetMenuAction } from '../shared/ipc'
+import {
+  IPC,
+  type MenuCommand,
+  type PetHostApi,
+  type PetLayout,
+  type PetMenuAction,
+} from '../shared/ipc'
 
 const api: PetHostApi = {
   setInteractive: (interactive) => ipcRenderer.send(IPC.setInteractive, interactive),
@@ -16,6 +22,15 @@ const api: PetHostApi = {
     ipcRenderer.on(IPC.layout, handler)
     return () => {
       ipcRenderer.removeListener(IPC.layout, handler)
+    }
+  },
+  getCommands: () => ipcRenderer.invoke(IPC.getCommands) as Promise<MenuCommand[]>,
+  runCommand: (commandId: string) => ipcRenderer.send(IPC.runCommand, commandId),
+  onCommands: (listener) => {
+    const handler = (_event: IpcRendererEvent, commands: MenuCommand[]): void => listener(commands)
+    ipcRenderer.on(IPC.commands, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.commands, handler)
     }
   },
 }
