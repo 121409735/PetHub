@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { cp, mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -7,6 +7,15 @@ import { loadPlugins } from './loader'
 import type { PluginError } from './types'
 
 const FIXTURES_ROOT = join(process.cwd(), 'apps', 'shell', 'tests', 'fixtures', 'plugins')
+const PANEL_FIXTURES_ROOT = join(
+  process.cwd(),
+  'apps',
+  'shell',
+  'tests',
+  'fixtures',
+  'plugins-panel',
+)
+const HTTP_FIXTURES_ROOT = join(process.cwd(), 'apps', 'shell', 'tests', 'fixtures', 'plugins-http')
 const SDK_ENTRY = join(process.cwd(), 'packages', 'plugin-sdk', 'src', 'index.ts')
 
 let buildDir = ''
@@ -85,6 +94,122 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
     })
     expect(registry.menuCommands()).toEqual([])
     expect(registry.errors).toEqual([])
+  })
+
+  it('带动画面板的插件生成 panel.js，并把 ui.panel / ui.toast 交给 handlers', async () => {
+    const opened: Array<{ pluginId: string; request: unknown }> = []
+    const toasted: Array<{ pluginId: string; message: string }> = []
+    const registry = await loadPlugins({
+      roots: [PANEL_FIXTURES_ROOT],
+      buildDir,
+      sdkEntry: SDK_ENTRY,
+      log: () => {},
+      handlers: {
+        openPanel: (pluginId, request) => opened.push({ pluginId, request }),
+        toast: (pluginId, message) => toasted.push({ pluginId, message }),
+      },
+    })
+
+    expect(registry.errors).toEqual([])
+    expect(registry.menuCommands()).toEqual([
+      { id: 'panel-demo:0', pluginId: 'panel-demo', label: '打开面板', icon: 'panel' },
+      { id: 'panel-demo:1', pluginId: 'panel-demo', label: '提示', icon: 'panel' },
+    ])
+    expect(existsSync(join(buildDir, 'panel-demo', 'index.cjs'))).toBe(true)
+    const panelOutfile = join(buildDir, 'panel-demo', 'panel.js')
+    expect(existsSync(panelOutfile)).toBe(true)
+    const panelSource = await readFile(panelOutfile, 'utf8')
+    expect(panelSource).toContain('__PET_RUNTIME__')
+    expect(panelSource).not.toContain('react.production.min.js')
+
+    registry.findCommand('panel-demo:0')?.run()
+    registry.findCommand('panel-demo:1')?.run()
+    expect(opened).toEqual([
+      {
+        pluginId: 'panel-demo',
+        request: { panelId: 'main', title: 'Demo', props: { value: 1 } },
+      },
+    ])
+    expect(toasted).toEqual([{ pluginId: 'panel-demo', message: '你好' }])
+  })
+
+  it('把 pet.http / pet.storage 绑定到当前插件 id 与 permissions', async () => {
+    const httpCalls: Array<{ pluginId: string; permissions: readonly string[]; request: unknown }> =
+      []
+    const store = new Map<string, unknown>()
+    const toasted: Array<{ pluginId: string; message: string }> = []
+    const registry = await loadPlugins({
+      roots: [HTTP_FIXTURES_ROOT],
+      buildDir,
+      sdkEntry: SDK_ENTRY,
+      log: () => {},
+      handlers: {
+        openPanel: () => {},
+        toast: (pluginId, message) => toasted.push({ pluginId, message }),
+      },
+      services: {
+        http: {
+          request: async (pluginId, permissions, request) => {
+            httpCalls.push({ pluginId, permissions, request })
+            return {
+              ok: true,
+              status: 200,
+              statusText: 'OK',
+              headers: {},
+              body: 'pong',
+              url: 'http://127.0.0.1:9/ping',
+            }
+          },
+        },
+        storage: {
+          get: async (pluginId, key) => store.get(`${pluginId}:${key}`),
+          set: async (pluginId, key, value) => {
+            store.set(`${pluginId}:${key}`, value)
+          },
+          remove: async (pluginId, key) => {
+            store.delete(`${pluginId}:${key}`)
+          },
+        },
+      },
+    })
+
+    expect(registry.errors).toEqual([])
+    expect(registry.menuCommands()).toEqual([
+      { id: 'http-demo:0', pluginId: 'http-demo', label: '请求', icon: 'cloud' },
+      { id: 'http-demo:1', pluginId: 'http-demo', label: '存数据', icon: 'cloud' },
+    ])
+
+    await registry.findCommand('http-demo:0')?.run()
+    await registry.findCommand('http-demo:1')?.run()
+    expect(httpCalls).toEqual([
+      {
+        pluginId: 'http-demo',
+        permissions: ['http://127.0.0.1:9'],
+        request: 'http://127.0.0.1:9/ping',
+      },
+    ])
+    expect(store.get('http-demo:counter')).toBe(1)
+    expect(toasted).toEqual([
+      { pluginId: 'http-demo', message: '状态 200' },
+      { pluginId: 'http-demo', message: '值 1' },
+    ])
+  })
+
+  it('未注入宿主服务时调用 pet.http / pet.storage 给出明确错误', async () => {
+    const registry = await loadPlugins({
+      roots: [HTTP_FIXTURES_ROOT],
+      buildDir,
+      sdkEntry: SDK_ENTRY,
+      log: () => {},
+      handlers: { openPanel: () => {}, toast: () => {} },
+    })
+    expect(registry.errors).toEqual([])
+    await expect(async () => {
+      await registry.findCommand('http-demo:0')?.run()
+    }).rejects.toThrow('宿主未提供 http 服务')
+    await expect(async () => {
+      await registry.findCommand('http-demo:1')?.run()
+    }).rejects.toThrow('宿主未提供 storage 服务')
   })
 
   it('同一插件 id 在两个根目录重复时只注册先加载的，并报重复错误', async () => {

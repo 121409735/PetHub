@@ -1,17 +1,58 @@
 import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import type { PetApi, PluginDefinition } from '@pet/plugin-sdk'
+import type { HttpRequestOptions, HttpResponse, PetApi, PluginDefinition } from '@pet/plugin-sdk'
 import { compilePlugin } from './compile'
 import { parseManifest } from './manifest'
 import { PluginRegistry, type PendingCommand } from './registry'
 import type { PluginError } from './types'
+
+export interface NormalizedPanelRequest {
+  panelId: string
+  title?: string
+  props: Record<string, unknown>
+}
+
+export interface PluginHandlers {
+  openPanel(pluginId: string, request: NormalizedPanelRequest): void
+  toast(pluginId: string, message: string): void
+}
+
+export interface PluginServices {
+  http: {
+    request(
+      pluginId: string,
+      permissions: readonly string[],
+      request: string | HttpRequestOptions,
+    ): Promise<HttpResponse>
+  }
+  storage: {
+    get(pluginId: string, key: string): Promise<unknown>
+    set(pluginId: string, key: string, value: unknown): Promise<void>
+    remove(pluginId: string, key: string): Promise<void>
+  }
+}
 
 export interface LoadOptions {
   roots: string[]
   buildDir: string
   sdkEntry: string
   log?: (line: string) => void
+  handlers?: PluginHandlers
+  services?: PluginServices
+}
+
+function unavailableServices(): PluginServices {
+  const unavailable = (name: string) => (): Promise<never> =>
+    Promise.reject(new Error(`宿主未提供 ${name} 服务`))
+  return {
+    http: { request: unavailable('http') },
+    storage: {
+      get: unavailable('storage'),
+      set: unavailable('storage'),
+      remove: unavailable('storage'),
+    },
+  }
 }
 
 function errMessage(err: unknown): string {
@@ -41,7 +82,46 @@ async function listPluginDirs(root: string): Promise<string[]> {
   }
 }
 
-function createPetApi(pending: PendingCommand[]): PetApi {
+function normalizePanelRequest(pluginId: string, request: unknown): NormalizedPanelRequest {
+  if (
+    request !== undefined &&
+    (request === null || typeof request !== 'object' || Array.isArray(request))
+  ) {
+    throw new Error(`pet.ui.panel("${pluginId}") 参数必须是对象`)
+  }
+  const raw = (request ?? {}) as Record<string, unknown>
+  const id = raw.id === undefined ? 'main' : raw.id
+  if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9_-]*$/i.test(id)) {
+    throw new Error('pet.ui.panel 的 id 只能使用小写字母、数字、下划线和连字符')
+  }
+  if (raw.title !== undefined && typeof raw.title !== 'string') {
+    throw new Error('pet.ui.panel 的 title 必须是字符串')
+  }
+  if (
+    raw.props !== undefined &&
+    (raw.props === null || typeof raw.props !== 'object' || Array.isArray(raw.props))
+  ) {
+    throw new Error('pet.ui.panel 的 props 必须是对象')
+  }
+  let props: Record<string, unknown> = {}
+  if (raw.props !== undefined) {
+    try {
+      props = JSON.parse(JSON.stringify(raw.props)) as Record<string, unknown>
+    } catch {
+      throw new Error('pet.ui.panel 的 props 必须可序列化')
+    }
+  }
+  const title = typeof raw.title === 'string' ? raw.title.trim() : ''
+  return { panelId: id, ...(title !== '' ? { title } : {}), props }
+}
+
+function createPetApi(
+  pluginId: string,
+  permissions: readonly string[],
+  pending: PendingCommand[],
+  handlers: PluginHandlers,
+  services: PluginServices,
+): PetApi {
   return {
     command(label, options) {
       if (typeof label !== 'string' || label.trim() === '') {
@@ -53,6 +133,33 @@ function createPetApi(pending: PendingCommand[]): PetApi {
       const icon =
         typeof options.icon === 'string' && options.icon !== '' ? options.icon : undefined
       pending.push({ label: label.trim(), icon, run: options.run })
+    },
+    ui: {
+      panel(request) {
+        handlers.openPanel(pluginId, normalizePanelRequest(pluginId, request))
+      },
+      toast(message) {
+        if (typeof message !== 'string' || message.trim() === '') {
+          throw new Error('pet.ui.toast 需要非空消息')
+        }
+        handlers.toast(pluginId, message.trim())
+      },
+    },
+    http: {
+      request(request) {
+        return services.http.request(pluginId, permissions, request)
+      },
+    },
+    storage: {
+      get<T = unknown>(key: string): Promise<T | undefined> {
+        return services.storage.get(pluginId, key) as Promise<T | undefined>
+      },
+      set(key, value) {
+        return services.storage.set(pluginId, key, value)
+      },
+      remove(key) {
+        return services.storage.remove(pluginId, key)
+      },
     },
   }
 }
@@ -70,6 +177,11 @@ function loadDefinition(outfile: string): PluginDefinition {
 
 export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry> {
   const log = options.log ?? ((line: string) => console.log(line))
+  const handlers: PluginHandlers = options.handlers ?? {
+    openPanel: (pluginId, request) => log(`[plugins] ${pluginId} 请求打开面板 ${request.panelId}`),
+    toast: (pluginId, message) => log(`[plugins] ${pluginId} toast: ${message}`),
+  }
+  const services: PluginServices = options.services ?? unavailableServices()
   const registry = new PluginRegistry()
 
   const dirs: Array<{ dir: string; dirName: string }> = []
@@ -126,6 +238,9 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
       fail(compiled.error)
       continue
     }
+    if (compiled.panelWarning) {
+      log(`[plugins] ${manifest.id} 面板编译失败（命令仍可用）：${compiled.panelWarning}`)
+    }
 
     let definition: PluginDefinition
     try {
@@ -142,7 +257,9 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
 
     const pending: PendingCommand[] = []
     try {
-      await definition.setup(createPetApi(pending))
+      await definition.setup(
+        createPetApi(manifest.id, manifest.permissions, pending, handlers, services),
+      )
     } catch (err) {
       fail({
         pluginId: manifest.id,

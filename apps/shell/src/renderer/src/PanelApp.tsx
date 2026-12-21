@@ -1,0 +1,167 @@
+import { Component, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import type { PanelState } from '../../shared/ipc'
+
+const TOAST_DURATION_MS = 1800
+
+interface PanelComponentProps {
+  props: Record<string, unknown>
+  close(): void
+  toast(message: string): void
+}
+
+interface LoadedPanel {
+  key: string
+  Component: ComponentType<PanelComponentProps> | null
+  error: string | null
+}
+
+interface BoundaryProps {
+  children: ReactNode
+}
+
+interface BoundaryState {
+  message: string | null
+}
+
+class PanelErrorBoundary extends Component<BoundaryProps, BoundaryState> {
+  state: BoundaryState = { message: null }
+
+  static getDerivedStateFromError(error: unknown): BoundaryState {
+    return { message: error instanceof Error ? error.message : String(error) }
+  }
+
+  render() {
+    if (this.state.message !== null) {
+      return <div className="panel-error">面板渲染出错：{this.state.message}</div>
+    }
+    return this.props.children
+  }
+}
+
+interface PluginBundleGlobal {
+  __petPluginBundle?: unknown
+}
+
+function extractPanelComponent(
+  bundle: unknown,
+  panelId: string,
+): ComponentType<PanelComponentProps> | null {
+  if (typeof bundle !== 'object' || bundle === null) return null
+  const mod = bundle as { default?: unknown }
+  const definition = (mod.default ?? mod) as { panels?: Record<string, unknown> }
+  if (typeof definition !== 'object' || definition === null) return null
+  const panels = definition.panels
+  if (typeof panels !== 'object' || panels === null) return null
+  const component = panels[panelId]
+  return typeof component === 'function' ? (component as ComponentType<PanelComponentProps>) : null
+}
+
+export function PanelApp() {
+  const [state, setState] = useState<PanelState | null>(null)
+  const [loaded, setLoaded] = useState<LoadedPanel>({ key: '', Component: null, error: null })
+  const [toastText, setToastText] = useState<string | null>(null)
+  const toastTimer = useRef<number | null>(null)
+
+  const showToast = (message: string): void => {
+    setToastText(message)
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => {
+      toastTimer.current = null
+      setToastText(null)
+    }, TOAST_DURATION_MS)
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    const panel = window.petPanel
+    void panel.getPanelState().then((next) => {
+      if (!cancelled && next !== null) setState(next)
+    })
+    const offState = panel.onPanelState((next) => setState(next))
+    const offToast = panel.onToast((message) => showToast(message))
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') panel.closePanel()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      cancelled = true
+      offState()
+      offToast()
+      window.removeEventListener('keydown', onKeyDown)
+      if (toastTimer.current !== null) {
+        window.clearTimeout(toastTimer.current)
+        toastTimer.current = null
+      }
+    }
+  }, [])
+
+  const pluginId = state?.pluginId ?? ''
+  const panelId = state?.panelId ?? ''
+
+  useEffect(() => {
+    if (pluginId === '' || panelId === '') return
+    const key = `${pluginId}:${panelId}`
+    let cancelled = false
+    setLoaded({ key, Component: null, error: null })
+
+    const boot = globalThis as PluginBundleGlobal
+    delete boot.__petPluginBundle
+    const script = document.createElement('script')
+    script.src = `pethub-plugin://panel/${encodeURIComponent(pluginId)}/panel.js`
+    script.async = true
+    script.onload = () => {
+      if (cancelled) return
+      const Component = extractPanelComponent(boot.__petPluginBundle, panelId)
+      if (Component !== null) {
+        setLoaded({ key, Component, error: null })
+      } else {
+        setLoaded({ key, Component: null, error: `插件 ${pluginId} 未提供面板「${panelId}」` })
+      }
+    }
+    script.onerror = () => {
+      if (cancelled) return
+      setLoaded({ key, Component: null, error: `无法加载插件 ${pluginId} 的面板脚本` })
+    }
+    document.body.appendChild(script)
+
+    return () => {
+      cancelled = true
+      script.onload = null
+      script.onerror = null
+      script.remove()
+    }
+  }, [pluginId, panelId])
+
+  if (state === null) return null
+
+  const close = (): void => window.petPanel.closePanel()
+  const key = `${state.pluginId}:${state.panelId}`
+  const ready = loaded.key === key
+  const Active = ready ? loaded.Component : null
+  const error = ready ? loaded.error : null
+
+  return (
+    <div className="panel-root">
+      <div className="panel-card">
+        <header className="panel-header">
+          <span className="panel-title">{state.title}</span>
+          <button type="button" className="panel-close" aria-label="关闭面板" onClick={close}>
+            ×
+          </button>
+        </header>
+        <div className="panel-content">
+          {error !== null ? (
+            <div className="panel-error">{error}</div>
+          ) : Active !== null ? (
+            <PanelErrorBoundary key={key}>
+              <Active props={state.props} close={close} toast={showToast} />
+            </PanelErrorBoundary>
+          ) : (
+            <div className="panel-loading">加载中…</div>
+          )}
+        </div>
+      </div>
+      {toastText !== null && <div className="panel-toast">{toastText}</div>}
+    </div>
+  )
+}

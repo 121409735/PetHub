@@ -2,10 +2,20 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC,
   type MenuCommand,
+  type PanelState,
   type PetHostApi,
-  type PetLayout,
   type PetMenuAction,
+  type PetPanelApi,
+  type PetPanelState,
 } from '../shared/ipc'
+
+function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
+  const handler = (_event: IpcRendererEvent, payload: T): void => listener(payload)
+  ipcRenderer.on(channel, handler)
+  return () => {
+    ipcRenderer.removeListener(channel, handler)
+  }
+}
 
 const api: PetHostApi = {
   setInteractive: (interactive) => ipcRenderer.send(IPC.setInteractive, interactive),
@@ -17,22 +27,19 @@ const api: PetHostApi = {
   menuAction: (action: PetMenuAction) => ipcRenderer.send(IPC.menuAction, action),
   openBubble: () => ipcRenderer.send(IPC.openBubble),
   closeBubble: () => ipcRenderer.send(IPC.closeBubble),
-  onLayout: (listener) => {
-    const handler = (_event: IpcRendererEvent, layout: PetLayout): void => listener(layout)
-    ipcRenderer.on(IPC.layout, handler)
-    return () => {
-      ipcRenderer.removeListener(IPC.layout, handler)
-    }
-  },
+  onLayout: (listener) => subscribe(IPC.layout, listener),
   getCommands: () => ipcRenderer.invoke(IPC.getCommands) as Promise<MenuCommand[]>,
   runCommand: (commandId: string) => ipcRenderer.send(IPC.runCommand, commandId),
-  onCommands: (listener) => {
-    const handler = (_event: IpcRendererEvent, commands: MenuCommand[]): void => listener(commands)
-    ipcRenderer.on(IPC.commands, handler)
-    return () => {
-      ipcRenderer.removeListener(IPC.commands, handler)
-    }
-  },
+  onCommands: (listener) => subscribe(IPC.commands, listener),
+  onPanelState: (listener) => subscribe<PetPanelState>(IPC.panelState, listener),
+}
+
+const panelApi: PetPanelApi = {
+  getPanelState: () => ipcRenderer.invoke(IPC.panelGetState) as Promise<PanelState | null>,
+  onPanelState: (listener) => subscribe<PanelState>(IPC.panelStateEvent, listener),
+  closePanel: () => ipcRenderer.send(IPC.panelClose),
+  onToast: (listener: (message: string) => void) => subscribe<string>(IPC.toast, listener),
 }
 
 contextBridge.exposeInMainWorld('petHost', api)
+contextBridge.exposeInMainWorld('petPanel', panelApi)

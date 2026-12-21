@@ -3,13 +3,13 @@ import rawAtlas from '../assets/pet/placeholder-atlas.json'
 import { frameRect, parseAtlas } from './atlas'
 
 describe('atlas', () => {
-  it('占位图集声明符合约定：6 组动画、256 帧、固定锚点', () => {
+  it('占位图集声明符合约定：8 组动画、256 帧、固定锚点', () => {
     const atlas = parseAtlas(rawAtlas)
     expect(atlas.meta.frameWidth).toBe(256)
     expect(atlas.meta.frameHeight).toBe(256)
     expect(atlas.meta.anchor).toEqual({ x: 128, y: 256 })
     expect(Object.keys(atlas.animations).sort()).toEqual(
-      ['annoyed', 'drag', 'idle', 'pet', 'sleepy', 'smallAction'].sort(),
+      ['annoyed', 'drag', 'idle', 'lie', 'pet', 'sleepy', 'smallAction', 'work'].sort(),
     )
     for (const anim of Object.values(atlas.animations)) {
       expect(anim.frames.length).toBeGreaterThan(0)

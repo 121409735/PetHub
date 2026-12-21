@@ -30,14 +30,16 @@
 - 005 完成备注：拖动由主进程 16ms 轮询光标实现，松手写 D:\Data\PetHub\settings.json，启动读取并钳制；显示器变化自动回收；150% DPI 下拖动/边界/持久化/损坏回退实测通过
 - 006 完成备注：隐藏用 win.destroy 释放 renderer，托盘占位图标 + 左键/双击唤回；右键菜单壳自定义渲染（禁用项/图标位）+ Esc/点外/失焦关闭；CDP 实测收进托盘后 renderer 退出；托盘与弹窗观感待人工目视
 - 007 完成备注：main/plugins 五文件（zod 清单校验、esbuild 打包 cjs 落 D:\Data\PetHub\plugin-build、createRequire 加载、命令缓冲后原子入册）；SDK 门面 definePlugin + pet.command；右键菜单按注册表渲染、高度随命令数变化；内置 plugins/echo；CDP 实测 echo 命令菜单与执行、坏插件（编译错误/运行抛错）隔离且只报结构化错误
+- 008 完成备注：锚定几何 + PanelSession、单透明圆角面板窗与自定义协议加载 panel.js、状态机 work/lie（0.9s 后趴下；lie 帧改为只露头部探头，宠物底边压入面板顶边 8 DIP，初版旋转 90° 横躺已按反馈废弃）、SDK panel/toast 与宿主 React 运行时 shim；CDP 实测面板显示/计数/toast、单实例替换、Esc 与关闭复位、工作态右键菜单、20 次开关稳定、收进托盘关面板
+- 009 完成备注：services 三件套（httpPolicy 纯函数 / httpService 主进程 net.fetch 代理 + 会话授权 / storage 按插件分文件 + 原子写 + 损坏回退），SDK 增 pet.http / pet.storage，loader 按插件绑定 id 与 permissions；确认框首版用 Electron 原生 dialog（可注入，010 可换 @pet/ui）；单测 + 本地双端口实测声明/未声明/允许/拒绝/重启重问/storage 隔离与损坏恢复全部通过
 
 ## M1 插件框架（万物皆插件的地基）
 
 | # | 任务 | Blocked by | 状态 |
 |---|---|---|---|
 | [007](.scratch/pethub/tickets/007-插件最小闭环.md) | 插件最小闭环：目录 → 编译 → 菜单命令 | 006 | DONE |
-| [008](.scratch/pethub/tickets/008-面板窗与吸附.md) | 面板窗单实例 + 工作态 + 吸附趴面板 | 007 | TODO |
-| [009](.scratch/pethub/tickets/009-宿主服务http与storage.md) | HTTP 域名白名单 + storage 插件隔离 | 007 | TODO |
+| [008](.scratch/pethub/tickets/008-面板窗与吸附.md) | 面板窗单实例 + 工作态 + 吸附趴面板 | 007 | DONE |
+| [009](.scratch/pethub/tickets/009-宿主服务http与storage.md) | HTTP 域名白名单 + storage 插件隔离 | 007 | DONE |
 | [010](.scratch/pethub/tickets/010-json-pretty与ui-kit首发.md) | json-pretty + UI Kit 首发四件套 | 008, 009 | TODO |
 | [011](.scratch/pethub/tickets/011-插件热重载.md) | 插件热重载 + 错误隔离 | 007 | TODO |
 | [012](.scratch/pethub/tickets/012-插件管理器内置插件.md) | 插件管理器（内置插件，API 试金石） | 010, 011 | TODO |
@@ -90,3 +92,5 @@
 | 2026-12-20 | 005 拖动与位置持久化完成：主进程光标轮询拖动 + settings 读写 + 边界钳制/多屏归属 + 高 DPI 重排 |
 | 2026-12-20 | 006 双击隐藏、托盘与右键菜单壳完成：M0 宠物壳全部收口（待人工目视托盘/弹窗） |
 | 2026-12-21 | 007 插件最小闭环完成：目录扫描 + zod 校验 + esbuild 编译 + 命令注册表接入右键菜单，echo 内置插件与坏插件隔离实测通过 |
+| 2026-12-21 | 008 面板窗与吸附完成：pet.ui.panel/toast + 面板组件挂载、单面板窗单实例替换、宠物 work/lie 吸附与关闭复位实测通过；lie 姿态按反馈从旋转 90° 改为只露头部探头并调整顶边重叠 8 DIP |
+| 2026-12-21 | 009 宿主服务完成：pet.http 白名单代理（声明直接放行/未声明弹原生确认并本会话记住/拒绝报错）、pet.storage 按插件分文件隔离与损坏回退，单测与 dev 实测通过 |

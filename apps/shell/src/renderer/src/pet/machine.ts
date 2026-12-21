@@ -1,6 +1,6 @@
 import type { AnimationName } from './atlas'
 
-export type PetPhase = 'idle' | 'smallAction' | 'pet' | 'annoyed' | 'dragging'
+export type PetPhase = 'idle' | 'smallAction' | 'pet' | 'annoyed' | 'dragging' | 'work' | 'lie'
 
 export interface PetMachineState {
   phase: PetPhase
@@ -15,6 +15,9 @@ export type PetMachineEvent =
   | { type: 'dragStart' }
   | { type: 'dragEnd' }
   | { type: 'animationDone' }
+  | { type: 'panelOpen' }
+  | { type: 'lieDown' }
+  | { type: 'panelClose' }
 
 export interface TransitionResult {
   state: PetMachineState
@@ -37,7 +40,36 @@ export function animationFor(state: PetMachineState): AnimationName {
       return 'annoyed'
     case 'dragging':
       return 'drag'
+    case 'work':
+      return 'work'
+    case 'lie':
+      return 'lie'
   }
+}
+
+function panelTransitions(state: PetMachineState, event: PetMachineEvent): TransitionResult | null {
+  if (event.type === 'panelOpen') {
+    if (
+      state.phase === 'idle' ||
+      state.phase === 'smallAction' ||
+      state.phase === 'pet' ||
+      state.phase === 'annoyed'
+    ) {
+      return { state: { ...state, phase: 'work' }, accepted: true }
+    }
+    return { state, accepted: false }
+  }
+  if (event.type === 'lieDown') {
+    if (state.phase === 'work') return { state: { ...state, phase: 'lie' }, accepted: true }
+    return { state, accepted: false }
+  }
+  if (event.type === 'panelClose') {
+    if (state.phase === 'work' || state.phase === 'lie') {
+      return { state: { ...state, phase: 'idle' }, accepted: true }
+    }
+    return { state, accepted: false }
+  }
+  return null
 }
 
 export function transition(state: PetMachineState, event: PetMachineEvent): TransitionResult {
@@ -45,6 +77,9 @@ export function transition(state: PetMachineState, event: PetMachineEvent): Tran
     if (state.night === event.night) return { state, accepted: false }
     return { state: { ...state, night: event.night }, accepted: true }
   }
+
+  const panelResult = panelTransitions(state, event)
+  if (panelResult !== null) return panelResult
 
   switch (state.phase) {
     case 'idle': {
@@ -88,5 +123,8 @@ export function transition(state: PetMachineState, event: PetMachineEvent): Tran
       if (event.type === 'dragEnd') return { state: { ...state, phase: 'idle' }, accepted: true }
       return { state, accepted: false }
     }
+    case 'work':
+    case 'lie':
+      return { state, accepted: false }
   }
 }

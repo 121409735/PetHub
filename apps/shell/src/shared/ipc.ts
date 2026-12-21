@@ -1,6 +1,7 @@
 export const PET_SIZE = 128
 export const BUBBLE_SIZE = { width: 160, height: 44 } as const
 export const CONTEXT_MENU_SIZE = { width: 176, height: 156 } as const
+export const PANEL_SIZE = { width: 360, height: 420 } as const
 
 export interface Point {
   x: number
@@ -44,6 +45,17 @@ export interface MenuCommand {
   icon: string
 }
 
+export interface PanelState {
+  pluginId: string
+  panelId: string
+  title: string
+  props: Record<string, unknown>
+}
+
+export interface PetPanelState {
+  open: boolean
+}
+
 export const IPC = {
   setInteractive: 'pet:set-interactive',
   dragStart: 'pet:drag-start',
@@ -58,6 +70,11 @@ export const IPC = {
   getCommands: 'pet:get-commands',
   runCommand: 'pet:run-command',
   commands: 'pet:commands',
+  panelState: 'pet:panel-state',
+  panelGetState: 'pet:panel-get-state',
+  panelStateEvent: 'pet:panel-state-event',
+  panelClose: 'pet:panel-close',
+  toast: 'pet:ui-toast',
 } as const
 
 export interface PetHostApi {
@@ -74,4 +91,12 @@ export interface PetHostApi {
   getCommands(): Promise<MenuCommand[]>
   runCommand(commandId: string): void
   onCommands(listener: (commands: MenuCommand[]) => void): () => void
+  onPanelState(listener: (state: PetPanelState) => void): () => void
+}
+
+export interface PetPanelApi {
+  getPanelState(): Promise<PanelState | null>
+  onPanelState(listener: (state: PanelState) => void): () => void
+  closePanel(): void
+  onToast(listener: (message: string) => void): () => void
 }

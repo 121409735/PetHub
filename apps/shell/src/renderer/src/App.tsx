@@ -26,6 +26,7 @@ import { PET_SIZE, type MenuCommand, type PetLayout, type Point } from '../../sh
 
 const atlas: PetAtlas = parseAtlas(atlasJson)
 const BUBBLE_DURATION_MS = 1800
+const WORK_TO_LIE_MS = 900
 const PETTED_LINE = '嘿嘿，摸摸头～'
 const ANNOYED_LINE = '别戳啦！'
 const INITIAL_LAYOUT: PetLayout = { petOffset: { x: 0, y: 0 }, overlay: null }
@@ -116,6 +117,25 @@ export function App() {
       if (restart) playback = startPlayback(after)
     }
 
+    const busy = (): boolean => machine.phase === 'work' || machine.phase === 'lie'
+
+    let lieTimer: number | null = null
+    const unsubscribePanel = host.onPanelState(({ open }) => {
+      if (lieTimer !== null) {
+        window.clearTimeout(lieTimer)
+        lieTimer = null
+      }
+      if (open) {
+        dispatch({ type: 'panelOpen' })
+        lieTimer = window.setTimeout(() => {
+          lieTimer = null
+          dispatch({ type: 'lieDown' })
+        }, WORK_TO_LIE_MS)
+      } else {
+        dispatch({ type: 'panelClose' })
+      }
+    })
+
     const triggerClick = (): void => {
       if (doubleTimer !== null) {
         window.clearTimeout(doubleTimer)
@@ -154,6 +174,10 @@ export function App() {
 
     const onMouseMove = (event: MouseEvent): void => {
       if (menuOpen()) return
+      if (busy() && !pressing && !isDragging) {
+        syncInteractive(hitTest(event.clientX, event.clientY))
+        return
+      }
       if (pressing && !isDragging && downPoint !== null) {
         if (isDragStart(downPoint, { x: event.screenX, y: event.screenY })) {
           isDragging = true
@@ -177,6 +201,7 @@ export function App() {
         return
       }
       if (event.button !== 0) return
+      if (busy()) return
       if (!hitTest(event.clientX, event.clientY)) return
       pressing = true
       downPoint = { x: event.screenX, y: event.screenY }
@@ -274,6 +299,8 @@ export function App() {
     return () => {
       cancelAnimationFrame(raf)
       unsubscribe()
+      unsubscribePanel()
+      if (lieTimer !== null) window.clearTimeout(lieTimer)
       if (doubleTimer !== null) window.clearTimeout(doubleTimer)
       if (bubbleTimer !== null) window.clearTimeout(bubbleTimer)
       document.removeEventListener('mousemove', onMouseMove)

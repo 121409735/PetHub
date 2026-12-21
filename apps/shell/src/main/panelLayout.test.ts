@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest'
+import { layoutPanelForPet } from './panelLayout'
+import type { Size } from '../shared/ipc'
+import type { Rect } from './overlayLayout'
+import type { WorkArea } from './placement'
+
+const WORK_AREA: WorkArea = { x: 0, y: 0, width: 1920, height: 1040 }
+const PANEL: Size = { width: 360, height: 420 }
+const PET: Size = { width: 128, height: 128 }
+const PEEK_OVERLAP = 8
+
+function rect(p: { x: number; y: number }, size: Size): Rect {
+  return { x: p.x, y: p.y, width: size.width, height: size.height }
+}
+
+describe('layoutPanelForPet 锚定几何', () => {
+  it('宠物在右下角时面板向左弹出并对齐底部，宠物趴在面板顶边居中', () => {
+    const pet = rect({ x: 1780, y: 880 }, PET)
+    const result = layoutPanelForPet(pet, PANEL, WORK_AREA, 8)
+
+    expect(result.panel).toEqual({ x: 1412, y: 588, width: 360, height: 420 })
+    expect(result.panel.x + result.panel.width + 8).toBe(pet.x)
+    expect(result.pet).toEqual({ x: 1528, y: 468, width: 128, height: 128 })
+    expect(result.pet.y + result.pet.height).toBe(result.panel.y + PEEK_OVERLAP)
+  })
+
+  it('宠物在左下角时面板向右弹出', () => {
+    const pet = rect({ x: 10, y: 880 }, PET)
+    const result = layoutPanelForPet(pet, PANEL, WORK_AREA, 8)
+
+    expect(result.panel.x).toBe(pet.x + pet.width + 8)
+    expect(result.pet.x + result.pet.width / 2).toBe(result.panel.x + result.panel.width / 2)
+    expect(result.pet.y + result.pet.height).toBe(result.panel.y + PEEK_OVERLAP)
+    expect(result.panel.y + result.panel.height).toBe(pet.y + pet.height)
+  })
+
+  it('宠物在左上角时面板不越出工作区顶部，宠物贴近工作区顶部', () => {
+    const pet = rect({ x: 0, y: 0 }, PET)
+    const result = layoutPanelForPet(pet, PANEL, WORK_AREA, 8)
+
+    expect(result.panel.x).toBeGreaterThanOrEqual(WORK_AREA.x)
+    expect(result.panel.y).toBe(128)
+    expect(result.pet.y).toBe(PEEK_OVERLAP)
+    expect(result.pet.y + result.pet.height).toBe(result.panel.y + PEEK_OVERLAP)
+  })
+
+  it('面板始终完整落在工作区内且不覆盖宠物', () => {
+    const corners = [
+      { x: 0, y: 0 },
+      { x: WORK_AREA.width - PET.width, y: 0 },
+      { x: 0, y: WORK_AREA.height - PET.height },
+      { x: WORK_AREA.width - PET.width, y: WORK_AREA.height - PET.height },
+      { x: 900, y: 450 },
+    ]
+    for (const corner of corners) {
+      const pet = rect(corner, PET)
+      const result = layoutPanelForPet(pet, PANEL, WORK_AREA, 8)
+      expect(result.panel.x).toBeGreaterThanOrEqual(WORK_AREA.x)
+      expect(result.panel.y).toBeGreaterThanOrEqual(WORK_AREA.y)
+      expect(result.panel.x + result.panel.width).toBeLessThanOrEqual(WORK_AREA.x + WORK_AREA.width)
+      expect(result.panel.y + result.panel.height).toBeLessThanOrEqual(
+        WORK_AREA.y + WORK_AREA.height,
+      )
+      expect(result.pet.y + result.pet.height).toBe(result.panel.y + PEEK_OVERLAP)
+      expect(result.pet.x).toBeGreaterThanOrEqual(WORK_AREA.x)
+      expect(result.pet.x + result.pet.width).toBeLessThanOrEqual(WORK_AREA.x + WORK_AREA.width)
+    }
+  })
+
+  it('工作区窄于面板时退回贴边，宠物仍停在面板顶边', () => {
+    const narrow: WorkArea = { x: 100, y: 50, width: 400, height: 800 }
+    const pet = rect({ x: 340, y: 600 }, PET)
+    const result = layoutPanelForPet(pet, PANEL, narrow, 8)
+
+    expect(result.panel.x).toBe(100)
+    expect(result.panel.x + result.panel.width).toBeLessThanOrEqual(500)
+    expect(result.pet.y + result.pet.height).toBe(result.panel.y + PEEK_OVERLAP)
+    expect(result.pet.x).toBeGreaterThanOrEqual(narrow.x)
+  })
+
+  it('工作区高度不足以容纳面板加宠物时面板退回工作区顶部，宠物 clamp 在工作区内', () => {
+    const short: WorkArea = { x: 0, y: 0, width: 1200, height: 300 }
+    const pet = rect({ x: 900, y: 150 }, PET)
+    const result = layoutPanelForPet(pet, PANEL, short, 8)
+
+    expect(result.panel.y).toBe(0)
+    expect(result.pet.y).toBe(0)
+  })
+})

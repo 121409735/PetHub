@@ -1,0 +1,7 @@
+{
+  "id": "http-demo",
+  "name": "HTTP Demo",
+  "version": "0.1.0",
+  "icon": "cloud",
+  "permissions": ["http://127.0.0.1:9"]
+}

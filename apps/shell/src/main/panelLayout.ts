@@ -1,0 +1,71 @@
+import type { Size } from '../shared/ipc'
+import type { WorkArea } from './placement'
+import type { Rect } from './overlayLayout'
+
+export interface PanelLayoutResult {
+  panel: Rect
+  pet: Rect
+}
+
+const PANEL_PET_OVERLAP = 8
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value))
+}
+
+export function layoutPanelForPet(
+  petRect: Rect,
+  panelSize: Size,
+  workArea: WorkArea,
+  gap = 8,
+): PanelLayoutResult {
+  const areaRight = workArea.x + workArea.width
+  const areaBottom = workArea.y + workArea.height
+  const maxPanelX = Math.max(workArea.x, areaRight - panelSize.width)
+  const maxPanelY = Math.max(workArea.y, areaBottom - panelSize.height)
+
+  const petCenterX = petRect.x + petRect.width / 2
+  const areaCenterX = workArea.x + workArea.width / 2
+  const preferLeft = petCenterX >= areaCenterX
+  const leftX = petRect.x - gap - panelSize.width
+  const rightX = petRect.x + petRect.width + gap
+  const fits = (x: number): boolean => x >= workArea.x && x + panelSize.width <= areaRight
+
+  let panelX: number
+  if (preferLeft) {
+    if (fits(leftX)) panelX = leftX
+    else if (fits(rightX)) panelX = rightX
+    else panelX = clamp(leftX, workArea.x, maxPanelX)
+  } else {
+    if (fits(rightX)) panelX = rightX
+    else if (fits(leftX)) panelX = leftX
+    else panelX = clamp(rightX, workArea.x, maxPanelX)
+  }
+
+  const minPanelY = workArea.y + petRect.height
+  const desiredY = petRect.y + petRect.height - panelSize.height
+  const panelY =
+    maxPanelY >= minPanelY
+      ? clamp(desiredY, minPanelY, maxPanelY)
+      : clamp(desiredY, workArea.y, maxPanelY)
+
+  const panel: Rect = {
+    x: Math.round(panelX),
+    y: Math.round(panelY),
+    width: panelSize.width,
+    height: panelSize.height,
+  }
+
+  const centeredPetX = panel.x + (panel.width - petRect.width) / 2
+  const petX = clamp(centeredPetX, workArea.x, Math.max(workArea.x, areaRight - petRect.width))
+  const petY = clamp(
+    panel.y - petRect.height + PANEL_PET_OVERLAP,
+    workArea.y,
+    Math.max(workArea.y, areaBottom - petRect.height),
+  )
+
+  return {
+    panel,
+    pet: { x: Math.round(petX), y: Math.round(petY), width: petRect.width, height: petRect.height },
+  }
+}

@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import {
   app,
   BrowserWindow,
@@ -6,13 +8,21 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  net,
+  protocol,
   screen,
   Tray,
   type Rectangle,
 } from 'electron'
 import { APP_DATA_DIR } from './appPaths'
 import { createPetWindowOptions, PET_SIZE } from './petWindowOptions'
-import { layoutBubble, layoutContextMenu, type OverlayLayoutResult } from './overlayLayout'
+import {
+  layoutBubble,
+  layoutContextMenu,
+  type OverlayLayoutResult,
+  type Rect,
+} from './overlayLayout'
+import { PanelSession } from './panelSession'
 import {
   createPassThroughState,
   flushPassThrough,
@@ -24,14 +34,18 @@ import {
 import { clampToWorkArea, resolvePetPosition, workAreaAt, type WorkArea } from './placement'
 import { loadSettings, savePetPosition } from './settings'
 import { createCleanupRegistry, shouldQuitOnWindowAllClosed } from './lifecycle'
-import { loadPlugins } from './plugins/loader'
+import { loadPlugins, type NormalizedPanelRequest } from './plugins/loader'
 import { PluginRegistry } from './plugins/registry'
+import { createHttpService } from './services/httpService'
+import { createPluginStorage } from './services/storage'
 import {
   BUBBLE_SIZE,
   contextMenuSize,
   IPC,
   type OverlayKind,
+  type PanelState,
   type PetLayout,
+  type PetPanelState,
   type Point,
   type Size,
 } from '../shared/ipc'
@@ -39,9 +53,20 @@ import {
 app.setPath('userData', APP_DATA_DIR)
 
 const SETTINGS_PATH = join(APP_DATA_DIR, 'settings.json')
+const PLUGIN_BUILD_DIR = join(APP_DATA_DIR, 'plugin-build')
+const PLUGIN_STORAGE_DIR = join(APP_DATA_DIR, 'plugin-storage')
 const PET_DIMENSIONS = { width: PET_SIZE, height: PET_SIZE }
 const DRAG_POLL_MS = 16
 const MENU_ACTIONS = ['about', 'hide', 'quit'] as const
+const PANEL_SCHEME = 'pethub-plugin'
+const PLUGIN_ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/i
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: PANEL_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+  },
+])
 
 interface OverlayState {
   kind: OverlayKind
@@ -59,7 +84,14 @@ interface PetWindow {
   overlay: OverlayState | null
 }
 
+interface PanelWindow {
+  win: BrowserWindow
+  state: PanelState
+}
+
 let pet: PetWindow | null = null
+let panelWindow: PanelWindow | null = null
+const panelSession = new PanelSession()
 let tray: Tray | null = null
 let hiddenToTray = false
 let isQuitting = false
@@ -208,7 +240,10 @@ function createWindow(): void {
   win.on('closed', () => {
     if (petWindow.flushTimer !== null) clearTimeout(petWindow.flushTimer)
     stopDrag(petWindow)
-    if (pet === petWindow) pet = null
+    if (pet === petWindow) {
+      pet = null
+      closePluginPanel({ restorePet: false })
+    }
   })
 
   const devServerUrl = process.env.ELECTRON_RENDERER_URL
@@ -223,9 +258,16 @@ function hidePetToTray(): void {
   if (hiddenToTray) return
   hiddenToTray = true
   if (pet !== null) {
+    const prePanelRect = closePluginPanel({ restorePet: false })
+    if (prePanelRect !== null) {
+      pet.baseRect = { ...pet.baseRect, x: prePanelRect.x, y: prePanelRect.y }
+      if (!pet.win.isDestroyed()) pet.win.setBounds(pet.baseRect)
+    }
     persistPetPosition(pet)
     stopDrag(pet)
     if (!pet.win.isDestroyed()) pet.win.destroy()
+  } else {
+    closePluginPanel({ restorePet: false })
   }
 }
 
@@ -241,8 +283,145 @@ function showPet(): void {
 function quitApp(): void {
   if (isQuitting) return
   isQuitting = true
+  closePluginPanel({ restorePet: false })
   cleanup.runAll()
   app.quit()
+}
+
+function createPanelBrowserWindow(rect: Rect): BrowserWindow {
+  const win = new BrowserWindow({
+    x: rect.x,
+    y: rect.y,
+    width: rect.width,
+    height: rect.height,
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    show: false,
+    webPreferences: { preload: join(__dirname, '../preload/index.js') },
+  })
+
+  win.on('ready-to-show', () => {
+    win.show()
+  })
+
+  const devServerUrl = process.env.ELECTRON_RENDERER_URL
+  if (!app.isPackaged && devServerUrl) {
+    const url = new URL(devServerUrl)
+    url.searchParams.set('window', 'panel')
+    void win.loadURL(url.toString())
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/index.html'), {
+      query: { window: 'panel' },
+    })
+  }
+  return win
+}
+
+function sendPanelOpenState(open: boolean): void {
+  if (pet === null || pet.win.isDestroyed()) return
+  pet.win.webContents.send(IPC.panelState, { open } satisfies PetPanelState)
+}
+
+function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): void {
+  if (pet === null || pet.win.isDestroyed()) return
+  const state: PanelState = {
+    pluginId,
+    panelId: request.panelId,
+    title: request.title ?? pluginId,
+    props: request.props,
+  }
+
+  if (panelWindow !== null && !panelWindow.win.isDestroyed()) {
+    panelSession.open(state, pet.baseRect, workAreaForPoint(petCenter(pet)))
+    panelWindow.state = state
+    panelWindow.win.webContents.send(IPC.panelStateEvent, state)
+    return
+  }
+  if (panelWindow !== null) {
+    panelWindow = null
+    panelSession.close()
+  }
+
+  const result = panelSession.open(state, pet.baseRect, workAreaForPoint(petCenter(pet)))
+  if (result.kind === 'opened') {
+    movePetTo(pet, { x: result.layout.pet.x, y: result.layout.pet.y })
+  }
+
+  const win = createPanelBrowserWindow(result.session.panelRect)
+  const owned: PanelWindow = { win, state }
+  panelWindow = owned
+
+  win.webContents.on('did-finish-load', () => {
+    if (!win.isDestroyed() && panelWindow === owned) {
+      win.webContents.send(IPC.panelStateEvent, owned.state)
+    }
+  })
+
+  win.on('closed', () => {
+    if (panelWindow !== owned) return
+    closePluginPanel({ restorePet: true })
+  })
+
+  sendPanelOpenState(true)
+}
+
+function closePluginPanel(options: { restorePet: boolean }): Rectangle | null {
+  const closed = panelSession.close()
+  const owned = panelWindow
+  panelWindow = null
+  if (owned !== null && !owned.win.isDestroyed()) owned.win.destroy()
+  if (closed === null) return null
+
+  if (options.restorePet && pet !== null && !pet.win.isDestroyed()) {
+    movePetTo(pet, { x: closed.prePanelRect.x, y: closed.prePanelRect.y })
+  }
+  sendPanelOpenState(false)
+  return closed.prePanelRect
+}
+
+function showPluginToast(pluginId: string, message: string): void {
+  if (
+    panelWindow !== null &&
+    !panelWindow.win.isDestroyed() &&
+    panelWindow.state.pluginId === pluginId
+  ) {
+    panelWindow.win.webContents.send(IPC.toast, message)
+    return
+  }
+  console.log(`[plugins] ${pluginId} toast: ${message}`)
+}
+
+async function confirmDomainAccess(pluginId: string, origin: string): Promise<boolean> {
+  const options: Electron.MessageBoxOptions = {
+    type: 'question',
+    title: '域名访问确认',
+    message: `插件「${pluginId}」请求访问 ${origin}`,
+    detail: '该域名未在插件清单 permissions 中声明。允许后本次运行期间不再询问。',
+    buttons: ['允许本次会话', '拒绝'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  }
+  const owner =
+    panelWindow !== null && !panelWindow.win.isDestroyed()
+      ? panelWindow.win
+      : pet !== null && !pet.win.isDestroyed()
+        ? pet.win
+        : null
+  const result =
+    owner === null
+      ? await dialog.showMessageBox(options)
+      : await dialog.showMessageBox(owner, options)
+  return result.response === 0
 }
 
 function trayIconPath(): string {
@@ -285,6 +464,14 @@ function currentPetWindow(
   return pet
 }
 
+function currentPanelWindow(
+  event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent,
+): PanelWindow | null {
+  if (panelWindow === null || panelWindow.win.isDestroyed()) return null
+  if (event.sender !== panelWindow.win.webContents) return null
+  return panelWindow
+}
+
 function petCenter(petWindow: PetWindow): Point {
   return {
     x: petWindow.baseRect.x + PET_SIZE / 2,
@@ -303,6 +490,7 @@ ipcMain.on(IPC.setInteractive, (event, interactive: unknown) => {
 ipcMain.on(IPC.dragStart, (event) => {
   const petWindow = currentPetWindow(event)
   if (!petWindow || petWindow.overlay !== null || petWindow.dragTimer !== null) return
+  if (panelSession.isOpen) return
   const cursor = screen.getCursorScreenPoint()
   petWindow.dragOffset = {
     x: cursor.x - petWindow.baseRect.x,
@@ -419,9 +607,20 @@ ipcMain.on(IPC.runCommand, (event, commandId: unknown) => {
     })
 })
 
+ipcMain.on(IPC.panelClose, (event) => {
+  if (!currentPanelWindow(event)) return
+  closePluginPanel({ restorePet: true })
+})
+
+ipcMain.handle(IPC.panelGetState, (event) => {
+  const owned = currentPanelWindow(event)
+  return owned ? owned.state : null
+})
+
 function reflowPetIntoWorkArea(): void {
   if (!pet || pet.win.isDestroyed()) return
   stopDrag(pet)
+  if (panelSession.isOpen) closePluginPanel({ restorePet: true })
   const center = { x: pet.baseRect.x + PET_SIZE / 2, y: pet.baseRect.y + PET_SIZE / 2 }
   const area = workAreaForPoint(center)
   const pos = clampToWorkArea({ x: pet.baseRect.x, y: pet.baseRect.y }, area, PET_DIMENSIONS)
@@ -434,13 +633,53 @@ function reflowPetIntoWorkArea(): void {
   persistPetPosition(pet)
 }
 
+function registerPanelProtocol(): void {
+  protocol.handle(PANEL_SCHEME, (request) => {
+    let url: URL
+    try {
+      url = new URL(request.url)
+    } catch {
+      return new Response('Not Found', { status: 404 })
+    }
+    if (url.hostname !== 'panel') return new Response('Not Found', { status: 404 })
+    const parts = url.pathname.split('/').filter(Boolean)
+    if (parts.length !== 2 || parts[1] !== 'panel.js') {
+      return new Response('Not Found', { status: 404 })
+    }
+    let pluginId: string
+    try {
+      pluginId = decodeURIComponent(parts[0])
+    } catch {
+      return new Response('Not Found', { status: 404 })
+    }
+    if (!PLUGIN_ID_PATTERN.test(pluginId)) return new Response('Not Found', { status: 404 })
+    const target = join(PLUGIN_BUILD_DIR, pluginId, 'panel.js')
+    if (!existsSync(target)) return new Response('Not Found', { status: 404 })
+    return net.fetch(pathToFileURL(target).toString())
+  })
+}
+
 void app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
+  registerPanelProtocol()
   createTray()
+  const httpService = createHttpService({
+    fetchImpl: (url, init) => net.fetch(url, init),
+    confirmDomain: confirmDomainAccess,
+  })
+  const pluginStorage = createPluginStorage({ baseDir: PLUGIN_STORAGE_DIR })
   pluginRegistry = await loadPlugins({
     roots: [builtinPluginsRoot(), join(APP_DATA_DIR, 'plugins')],
-    buildDir: join(APP_DATA_DIR, 'plugin-build'),
+    buildDir: PLUGIN_BUILD_DIR,
     sdkEntry: sdkEntryPath(),
+    handlers: {
+      openPanel: openPluginPanel,
+      toast: showPluginToast,
+    },
+    services: {
+      http: httpService,
+      storage: pluginStorage,
+    },
   })
   createWindow()
 
@@ -450,6 +689,7 @@ void app.whenReady().then(async () => {
 
   app.on('before-quit', () => {
     isQuitting = true
+    closePluginPanel({ restorePet: false })
     cleanup.runAll()
   })
 
