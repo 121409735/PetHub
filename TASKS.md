@@ -86,12 +86,18 @@
 
 | # | 任务 | Blocked by | 状态 |
 |---|---|---|---|
-| [023](.scratch/pethub/tickets/023-形象系统A-渲染抽象.md) | 渲染抽象：AvatarAdapter + 内置 atlas 适配器 | 无（前置：形象线收口） | TODO |
-| [024](.scratch/pethub/tickets/024-形象系统B-avatar-API与切换器.md) | pet.avatar API + 切换器内置插件 | 023 | TODO |
-| [025](.scratch/pethub/tickets/025-形象系统C-Live2D插件.md) | Live2D 渲染插件 | 024 | TODO |
-| [026](.scratch/pethub/tickets/026-形象系统D-导入与兜底.md) | 形象导入与失败兜底 | 025, 020 | TODO |
+| [023](.scratch/pethub/tickets/023-形象系统A-渲染抽象.md) | 渲染抽象：AvatarAdapter + 内置 atlas 适配器 | 无（前置：形象线收口） | DONE |
+| [024](.scratch/pethub/tickets/024-形象系统B-avatar-API与切换器.md) | pet.avatar API + 切换器内置插件 | 023 | DONE |
+| [025](.scratch/pethub/tickets/025-形象系统C-Live2D插件.md) | Live2D 渲染插件 | 024 | DONE |
+| [026](.scratch/pethub/tickets/026-形象系统D-导入与兜底.md) | 形象导入与失败兜底 | 025, 020 | DONE |
 
 **M4 出口判据**：放入一个 Live2D 形象包即可切换使用；切换 10 次内存回落；坏包或缺插件时静默回退内置形象且管理器可见错误；换形象后交互行为与内置形象完全一致。
+
+- 023 完成备注：抽出 `AvatarAdapterV0`（setAction/tick/hitTest?/resize?/dispose）与 `shared/avatar.ts`（avatar.json v1 校验、size 64–512 钳制、锚点、路径穿越拒绝）；内置 atlas 适配器接管全部绘制/帧选择/命中采样（alpha 采样从 App 迁入），App 只持 provider/adapter；atlas.ts/hit.ts/machine.ts/playback.ts/motion.ts 契约未动
+- 024 完成备注：与施工图三处偏差——①SDK 无 `register()`，改为插件清单声明 `renderer`+`avatar` 入口，主进程 esbuild 编译 `avatar.js`（iife，global `__petAvatarBundle`），宠物窗按 `scriptUrl?rev` 加载并校验 renderer 一致；②mount ctx 用 `baseUrl` 而非 `manifest.dir`；③`avatar:changed` 载荷为 `{activeId}` 而非完整 active。新增 `pethub-avatar://packs/user/<id>/<rel>` 协议（CSP 加 `pethub-avatar:`）；`pet.avatar`（activate 校验 permissions 含 `avatar`）与面板 IPC；按 sizeHint 动态调窗（底部中心保持，面板开则贴面板顶重叠 8 DIP），`builtin` 挂载失败只记错误不广播防循环；内置 `avatar-switcher`（缩略图、错误置灰、使用中）；CDP 16/16（尺寸 200×160、吸附、摸头、挂起 5s 超时回退并记 `avatar:hang-test`）
+- 025 完成备注：离线无法安装 pixi.js / pixi-live2d-display 与 Cubism Core，插件不静态引第三方包，改为运行期 hook `globalThis.__PET_LIVE2D_RUNTIME__`（契约与版本锁定写进 `plugins/live2d-avatar/README.md`：pixi.js 6.5.10 + pixi-live2d-display 0.4.0 + Cubism Web SDK 5-r.1；授权由使用者承担）；未注入时 mount 明确报错→宿主回退内置并在管理器可见；动作映射纯函数（idle/drag/work/lie 循环、未映射非循环回 idle 且已 idle 不重复切、循环语义缺失保持上一动作、idle 缺失保持不动）、dropBounce 透传；`hitMask` 兜底未实现（hitTest 全委托 SDK 句柄）；真实 Cubism 渲染未验证，CDP 注入假运行时 19/19（模型 URL 解析、180×220 尺寸与 dpr、映射、摸头与透明区穿透、dispose 配对、10 次往返 create/dispose 各 10）
+- 026 完成备注：`avatar/import.ts` 共享导入管线（文件夹/zip 到 avatars 目录，overwrite 可选，暂存与失败回滚不留残留）；自实现 zip 安全解包（拒绝 ZIP64/加密/符号链接/路径穿越/超限，逐条 CRC 校验），支持单文件夹或根目录 avatar.json 两种布局；avatars 目录递归监视（300ms 去抖）自动发现文件夹与顶层 `*.zip`（成功解包删 zip，失败改名 `.failed` 并记 `avatar:zip:<文件名>` 错误）；激活包被删/失效或运行时失败自动回退内置并给切换器面板 toast 提示，启动失效状态静默回退；偏差：拖入宠物安装（020，未实现）与切换器删除入口未做，`importAvatarPackFromDir/FromZip/IncomingZips` 留作 020 共用管线；单测 39 文件 314 例，CDP 14/14（文件夹/zip 放入自动出现、坏 zip、应用、删除回退+toast+管理器错误）
+- M4 遗留：025 真实 Cubism 模型渲染待联网接入运行时后实机验证（含 10 次切换内存与 hitMask 采样）；026 的拖入安装待 020 完成后接入同一导入管线
 
 ## 刻意不做（防止范围膨胀）
 
@@ -115,4 +121,5 @@
 | 2026-12-21 | 010-012 插件系统完成：@pet/ui 首发 + json-pretty + pet.say/clipboard；热重载（250ms 去抖、串行整表重建、编译失败即停用、面板自动刷新）+ 启停持久化 + 插件管理器内置插件；M1 出口判据达成（改一行生效/可启停/坏插件不崩宿主），单测 214 例与 CDP 实测通过 |
 | 2026-12-22 | 010-012 复查修复：换面板给旧插件补发 panelClose、坏清单插件可禁用并保留目录、json-pretty 复制失败 toast、重载/切面板清旧 toast 并重拉状态；新增 panelEvents 与 manager 坏清单用例（30 文件 220 例），CDP 复测通过 |
 | 2026-12-22 | 形象系统定稿：施工图（docs/specs/2026-12-22-形象系统施工图.md）+ ADR-0005（能力进 SDK、实现进插件、切换器为内置插件）；新增 M4 工单 023–026，022 由 M4 细化接管；阶段 A 需等形象线收口后开工 |
+| 2026-12-22 | M4 形象系统 023–026 完成：023 渲染抽象（avatar.json v1 校验、atlas 适配器接管绘制/命中）；024 pet.avatar + 面板/宠物 IPC + 内置形象切换器（动态尺寸与吸附、失败回退）；025 Live2D 渲染插件（运行期 hook 契约、动作映射、版本锁定 README）；026 形象导入与兜底（安全 zip 解包、目录自发现、回退 toast）。单测 39 文件 314 例；CDP 024 16/16、025 19/19、026 14/14。偏差：025 真实 Cubism 渲染因离线未验证；026 拖入安装（020）未接 |
 | 2026-12-22 | 桌宠动作 B+A 翻新（017 前置）：ImageGen 以 E3 主参考生成 8 个关键姿态（伸展/张望/开心/不耐烦/拖拽/工作/探头/犯困），Node zlib 脚本离线合成 `pet-sheet.png`+`pet-atlas.json`（4×4 仿 256 帧）；运行时新增 motion.ts（呼吸/摇摆/伸懒腰/张望/理裙摆/落地回弹，姿态锚定脚底）、playback 支持 weights 关键帧停留、小动作变动作池（15~45s，30/40/30 权重）、组间 120ms 交叉淡化；单测 237 例、CDP 实测呼吸/摸头/趴面板探头 |
