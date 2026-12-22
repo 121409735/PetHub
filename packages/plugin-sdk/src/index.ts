@@ -113,6 +113,7 @@ export interface PetEventPayload {
 
 export interface PanelHost {
   close(): void
+  send(action: string, payload?: unknown): void
   toast(message: string): void
   say(message: string): void
   clipboard: ClipboardApi
@@ -164,6 +165,9 @@ export interface PetApi {
   command(label: string, options: CommandOptions): void
   ui: UiApi
   say(message: string): void
+  emote(action: AvatarAction | null): void
+  notify(title: string, body?: string): void
+  onPanelMessage(handler: (action: string, payload: unknown) => void): () => void
   on(event: PetEvent, handler: (payload: PetEventPayload) => void): () => void
   http: HttpApi
   storage: StorageApi

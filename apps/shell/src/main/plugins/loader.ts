@@ -13,6 +13,7 @@ import type {
   PluginDefinition,
   PluginsApi,
 } from '@pet/plugin-sdk'
+import { AVATAR_ACTIONS, type AvatarAction } from '../../shared/avatar'
 import { compilePlugin } from './compile'
 import { parseManifest } from './manifest'
 import {
@@ -197,6 +198,7 @@ interface PluginContext {
   listeners: Map<string, Set<(payload: PetEventPayload) => void>>
   avatarListeners: Set<(active: AvatarInfo | null) => void>
   clipboardListeners: Set<(entry: ClipboardEntry) => void>
+  panelMessageListeners: Set<(action: string, payload: unknown) => void>
   cleanups: Array<() => void>
 }
 
@@ -209,6 +211,7 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
     listeners,
     avatarListeners,
     clipboardListeners,
+    panelMessageListeners,
     cleanups,
   } = context
   return {
@@ -233,6 +236,31 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
     },
     say(message) {
       handlers.say(pluginId, requireMessage(message, 'pet.say'))
+    },
+    emote(action) {
+      if (action !== null) {
+        if (typeof action !== 'string' || !(AVATAR_ACTIONS as readonly string[]).includes(action)) {
+          throw new Error(`pet.emote 不支持的姿态「${String(action)}」`)
+        }
+      }
+      handlers.emote(pluginId, action as AvatarAction | null)
+    },
+    notify(title, body) {
+      const cleanTitle = requireMessage(title, 'pet.notify')
+      if (body !== undefined && typeof body !== 'string') {
+        throw new Error('pet.notify 的 body 必须是字符串')
+      }
+      const cleanBody = body === undefined ? undefined : body.trim()
+      handlers.notify(pluginId, cleanTitle, cleanBody === '' ? undefined : cleanBody)
+    },
+    onPanelMessage(handler) {
+      if (typeof handler !== 'function') {
+        throw new Error('pet.onPanelMessage 需要回调函数')
+      }
+      panelMessageListeners.add(handler)
+      return () => {
+        panelMessageListeners.delete(handler)
+      }
     },
     on(event: PetEvent, handler) {
       if (event !== 'panelOpen' && event !== 'panelClose') {
@@ -355,6 +383,9 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
     openPanel: (pluginId, request) => log(`[plugins] ${pluginId} 请求打开面板 ${request.panelId}`),
     toast: (pluginId, message) => log(`[plugins] ${pluginId} toast: ${message}`),
     say: (pluginId, message) => log(`[plugins] ${pluginId} say: ${message}`),
+    emote: (pluginId, action) => log(`[plugins] ${pluginId} emote: ${action ?? 'none'}`),
+    notify: (pluginId, title, body) =>
+      log(`[plugins] ${pluginId} notify: ${title}${body ? ` - ${body}` : ''}`),
     reportError: (pluginId, message) => log(`[plugins] ${pluginId} 错误：${message}`),
   }
   const services: PluginServices = options.services ?? unavailableServices()
@@ -481,6 +512,7 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
     const listeners = new Map<string, Set<(payload: PetEventPayload) => void>>()
     const avatarListeners = new Set<(active: AvatarInfo | null) => void>()
     const clipboardListeners = new Set<(entry: ClipboardEntry) => void>()
+    const panelMessageListeners = new Set<(action: string, payload: unknown) => void>()
     const cleanups: Array<() => void> = []
     try {
       await definition.setup(
@@ -493,6 +525,7 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
             listeners,
             avatarListeners,
             clipboardListeners,
+            panelMessageListeners,
             cleanups,
           },
           manifest.permissions,
@@ -522,6 +555,7 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
       listeners,
       avatarListeners,
       clipboardListeners,
+      panelMessageListeners,
       cleanups,
       ...(definition.dispose !== undefined ? { dispose: () => definition.dispose?.() } : {}),
     }

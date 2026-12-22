@@ -1,3 +1,4 @@
+import type { AvatarAction } from '../../shared/avatar'
 import type {
   AvatarInfo,
   ClipboardEntry,
@@ -16,6 +17,8 @@ export interface PluginHandlers {
   openPanel(pluginId: string, request: NormalizedPanelRequest): void
   toast(pluginId: string, message: string): void
   say(pluginId: string, message: string): void
+  emote(pluginId: string, action: AvatarAction | null): void
+  notify(pluginId: string, title: string, body?: string): void
   reportError(pluginId: string, message: string): void
 }
 
@@ -67,6 +70,7 @@ export interface PluginRuntime {
   listeners: Map<string, Set<(payload: PetEventPayload) => void>>
   avatarListeners?: Set<(active: AvatarInfo | null) => void>
   clipboardListeners?: Set<(entry: ClipboardEntry) => void>
+  panelMessageListeners?: Set<(action: string, payload: unknown) => void>
   cleanups?: Array<() => void>
 }
 
@@ -224,6 +228,18 @@ export class PluginRegistry {
     }
   }
 
+  emitPanelMessage(pluginId: string, action: string, payload: unknown): void {
+    const handlers = this.runtimeMap.get(pluginId)?.panelMessageListeners
+    if (handlers === undefined) return
+    for (const handler of [...handlers]) {
+      try {
+        handler(action, payload)
+      } catch {
+        // 面板消息回调异常不扩散到宿主
+      }
+    }
+  }
+
   emitClipboardEntry(entry: ClipboardEntry): void {
     for (const runtime of this.runtimeMap.values()) {
       if (runtime.clipboardListeners === undefined) continue
@@ -246,6 +262,7 @@ export class PluginRegistry {
       for (const set of runtime.listeners.values()) set.clear()
       runtime.avatarListeners?.clear()
       runtime.clipboardListeners?.clear()
+      runtime.panelMessageListeners?.clear()
       for (const cleanup of runtime.cleanups ?? []) {
         try {
           cleanup()

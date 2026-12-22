@@ -32,6 +32,7 @@ export interface PluginManager {
   recordError(error: PluginError): void
   emitPanelEvent(pluginId: string, type: 'panelOpen' | 'panelClose', panelId: string): void
   emitClipboardEntry(entry: ClipboardEntry): void
+  emitPanelMessage(pluginId: string, action: string, payload: unknown): void
   startWatching(): void
   dispose(): Promise<void>
 }
@@ -136,6 +137,9 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
     },
     emitClipboardEntry(entry) {
       registry.emitClipboardEntry(entry)
+    },
+    emitPanelMessage(pluginId, action, payload) {
+      registry.emitPanelMessage(pluginId, action, payload)
     },
     startWatching() {
       const roots = options.roots

@@ -158,6 +158,9 @@ export const IPC = {
   panelZoom: 'pet:panel-zoom',
   toast: 'pet:ui-toast',
   say: 'pet:say',
+  emote: 'pet:emote',
+  emoteGet: 'pet:emote-get',
+  panelToPlugin: 'pet:panel-to-plugin',
   panelClipboardWrite: 'pet:panel-clipboard-write',
   panelClipboardRead: 'pet:panel-clipboard-read',
   panelClipboardHistory: 'pet:panel-clipboard-history',
@@ -201,6 +204,8 @@ export interface PetHostApi {
   onCommands(listener: (commands: MenuCommand[]) => void): () => void
   onPanelState(listener: (state: PetPanelState) => void): () => void
   onSay(listener: (message: string) => void): () => void
+  onEmote(listener: (action: AvatarAction | null) => void): () => void
+  getEmote(): Promise<AvatarAction | null>
   getAvatarState(): Promise<AvatarState>
   onAvatarApply(listener: (state: AvatarState) => void): () => void
   reportAvatarApplied(id: string): Promise<void>
@@ -258,6 +263,7 @@ export interface PetPanelApi {
   storage: PanelStorageApi
   httpRequest(request: PanelHttpRequest | string): Promise<PanelHttpResponse>
   say(text: string): Promise<void>
+  sendToPlugin(action: string, payload?: unknown): void
   plugins: PanelPluginsApi
   avatar: PanelAvatarApi
 }

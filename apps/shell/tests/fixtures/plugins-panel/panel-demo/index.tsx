@@ -19,6 +19,16 @@ export default definePlugin({
         pet.ui.toast(' 你好 ')
       },
     })
+    pet.command('带尺寸面板', {
+      run: () => {
+        pet.ui.panel({ id: 'sized', width: 520.4, height: 600 })
+      },
+    })
+    pet.command('坏尺寸', {
+      run: () => {
+        pet.ui.panel({ id: 'bad', width: -1 })
+      },
+    })
   },
   panels: {
     main: DemoPanel,

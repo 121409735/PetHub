@@ -45,6 +45,8 @@ function createManager(
       openPanel: () => {},
       toast: () => {},
       say: () => {},
+      emote: () => {},
+      notify: () => {},
       reportError: () => {},
     },
     services: {
@@ -186,6 +188,8 @@ describe('createPluginManager（热重载与启停）', () => {
         openPanel: () => {},
         toast: () => {},
         say: () => {},
+        emote: () => {},
+        notify: () => {},
         reportError: () => {},
       },
       services: {

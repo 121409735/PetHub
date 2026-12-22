@@ -9,7 +9,13 @@ import {
   type ClickState,
 } from './pet/click'
 import { isDragStart } from './pet/drag'
-import { animationFor, createMachineState, transition, type PetMachineEvent, type PetMachineState } from './pet/machine'
+import {
+  animationFor,
+  createMachineState,
+  transition,
+  type PetMachineEvent,
+  type PetMachineState,
+} from './pet/machine'
 import { isNightTime } from './pet/night'
 import { nextSmallActionDelay, pickSmallAction, type SmallActionKind } from './pet/smallAction'
 import type { MenuCommand, PetLayout, Point, Size } from '../../shared/ipc'
@@ -60,6 +66,7 @@ export function App() {
     let machine: PetMachineState = createMachineState(isNightTime(new Date()))
     let nextSmallActionAt = performance.now() + nextSmallActionDelay(Math.random)
     let activeKind: SmallActionKind | null = null
+    let emoteAction: AvatarAction | null = null
 
     let runtime: AvatarRuntime | null = null
     let unmounted = false
@@ -71,11 +78,13 @@ export function App() {
     let doubleTimer: number | null = null
     let bubbleTimer: number | null = null
 
-    const actionFor = (): AvatarAction => {
+    const baseAction = (): AvatarAction => {
       if (machine.phase === 'smallAction') return activeKind ?? 'idle'
       const phaseAction = animationFor(machine)
       return phaseAction === 'smallAction' ? 'idle' : phaseAction
     }
+
+    const actionFor = (): AvatarAction => emoteAction ?? baseAction()
 
     const syncInteractive = (next: boolean): void => {
       if (next === interactive) return
@@ -95,6 +104,12 @@ export function App() {
     }
 
     const unsubscribeSay = host.onSay((text) => showBubble(text))
+
+    const unsubscribeEmote = host.onEmote((action) => {
+      if (emoteAction === action) return
+      emoteAction = action
+      runtime?.setAction(actionFor())
+    })
 
     const dispatch = (event: PetMachineEvent): void => {
       const result = transition(machine, event)
@@ -120,6 +135,11 @@ export function App() {
         setAvatarSize(state.active?.sizeHint ?? DEFAULT_AVATAR_SIZE)
       },
       onError: (message) => console.error('[avatar]', message),
+    })
+    void host.getEmote().then((action) => {
+      if (unmounted || action === null || emoteAction === action) return
+      emoteAction = action
+      runtime?.setAction(actionFor())
     })
     const unsubscribeAvatar = host.onAvatarApply((state) => runtime?.apply(state))
     void host.getAvatarState().then((state) => {
@@ -290,6 +310,7 @@ export function App() {
       unsubscribe()
       unsubscribePanel()
       unsubscribeSay()
+      unsubscribeEmote()
       if (lieTimer !== null) window.clearTimeout(lieTimer)
       if (doubleTimer !== null) window.clearTimeout(doubleTimer)
       if (bubbleTimer !== null) window.clearTimeout(bubbleTimer)

@@ -11,12 +11,14 @@ import {
   Menu,
   nativeImage,
   net,
+  Notification,
   protocol,
   screen,
   shell,
   Tray,
   type Rectangle,
 } from 'electron'
+import type { AvatarAction } from '../shared/avatar'
 import { APP_DATA_DIR } from './appPaths'
 import { createAvatarService } from './avatar/service'
 import { createClipboardHistory } from './clipboardHistory'
@@ -129,6 +131,7 @@ let pet: PetWindow | null = null
 let panelWindow: PanelWindow | null = null
 const panelSession = new PanelSession()
 let panelSizes: PanelSizeMap = {}
+let pluginEmote: { pluginId: string; action: AvatarAction } | null = null
 let tray: Tray | null = null
 let hiddenToTray = false
 let isQuitting = false
@@ -565,6 +568,7 @@ function closePluginPanel(options: { restorePet: boolean }): Rectangle | null {
   }
   if (closed === null) return null
 
+  clearPluginEmote()
   if (options.restorePet && pet !== null && !pet.win.isDestroyed()) {
     movePetTo(pet, { x: closed.prePanelRect.x, y: closed.prePanelRect.y })
   }
@@ -591,6 +595,32 @@ function showPluginSay(pluginId: string, message: string): void {
     return
   }
   console.log(`[plugins] ${pluginId} say: ${message}`)
+}
+
+function setPluginEmote(pluginId: string, action: AvatarAction | null): void {
+  if (action === null) {
+    if (pluginEmote === null || pluginEmote.pluginId !== pluginId) return
+    pluginEmote = null
+  } else {
+    pluginEmote = { pluginId, action }
+  }
+  if (pet !== null && !pet.win.isDestroyed()) {
+    pet.win.webContents.send(IPC.emote, pluginEmote?.action ?? null)
+  }
+}
+
+function clearPluginEmote(): void {
+  if (pluginEmote === null) return
+  pluginEmote = null
+  if (pet !== null && !pet.win.isDestroyed()) {
+    pet.win.webContents.send(IPC.emote, null)
+  }
+}
+
+function showPluginNotification(pluginId: string, title: string, body?: string): void {
+  console.log(`[plugins] ${pluginId} notify: ${title}${body ? ` - ${body}` : ''}`)
+  if (!Notification.isSupported()) return
+  new Notification({ title, ...(body !== undefined ? { body } : {}) }).show()
 }
 
 async function confirmDomainAccess(pluginId: string, origin: string): Promise<boolean> {
@@ -964,6 +994,15 @@ ipcMain.handle(IPC.panelSay, (event, text: unknown) => {
   showPluginSay(owned.state.pluginId, text.trim())
 })
 
+ipcMain.on(IPC.panelToPlugin, (event, action: unknown, payload: unknown) => {
+  const owned = currentPanelWindow(event)
+  if (!owned) return
+  if (typeof action !== 'string' || action.trim() === '') return
+  pluginManager?.emitPanelMessage(owned.state.pluginId, action.trim(), payload)
+})
+
+ipcMain.handle(IPC.emoteGet, () => pluginEmote?.action ?? null)
+
 ipcMain.handle(IPC.panelPluginsList, (event) => {
   if (!currentPanelWindow(event)) return []
   return pluginManager === null ? [] : pluginManager.list()
@@ -1218,6 +1257,8 @@ void app.whenReady().then(async () => {
       openPanel: openPluginPanel,
       toast: showPluginToast,
       say: showPluginSay,
+      emote: setPluginEmote,
+      notify: showPluginNotification,
       reportError: (pluginId, message) => {
         const error = { pluginId, stage: 'runtime' as const, message }
         if (pluginManager !== null) pluginManager.recordError(error)
@@ -1245,6 +1286,7 @@ void app.whenReady().then(async () => {
     log: (line) => console.log(line),
     onChanged: (registry) => {
       pluginRegistry = registry
+      if (pluginEmote !== null && !registry.hasPlugin(pluginEmote.pluginId)) clearPluginEmote()
       if (pet !== null && !pet.win.isDestroyed()) {
         pet.win.webContents.send(IPC.commands, registry.menuCommands())
       }

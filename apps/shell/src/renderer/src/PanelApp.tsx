@@ -24,6 +24,7 @@ interface PanelComponentProps {
   close(): void
   toast(message: string): void
   say(message: string): void
+  send(action: string, payload?: unknown): void
   clipboard: {
     writeText(text: string): Promise<void>
     readText(): Promise<string>
@@ -250,6 +251,7 @@ export function PanelApp() {
                 say={(message) => {
                   void window.petPanel.say(message)
                 }}
+                send={(action, payload) => window.petPanel.sendToPlugin(action, payload)}
                 clipboard={{
                   writeText: (text) => window.petPanel.writeClipboard(text),
                   readText: () => window.petPanel.readClipboard(),

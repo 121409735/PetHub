@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type { AvatarAction } from '../shared/avatar'
 import {
   IPC,
   type AvatarChangedEvent,
@@ -40,6 +41,8 @@ const api: PetHostApi = {
   onCommands: (listener) => subscribe(IPC.commands, listener),
   onPanelState: (listener) => subscribe<PetPanelState>(IPC.panelState, listener),
   onSay: (listener) => subscribe<string>(IPC.say, listener),
+  onEmote: (listener) => subscribe<AvatarAction | null>(IPC.emote, listener),
+  getEmote: () => ipcRenderer.invoke(IPC.emoteGet) as Promise<AvatarAction | null>,
   getAvatarState: () => ipcRenderer.invoke(IPC.avatarGetState) as Promise<AvatarState>,
   onAvatarApply: (listener) => subscribe<AvatarState>(IPC.avatarApply, listener),
   reportAvatarApplied: (id) => ipcRenderer.invoke(IPC.avatarApplied, id) as Promise<void>,
@@ -73,6 +76,7 @@ const panelApi: PetPanelApi = {
   httpRequest: (request) =>
     ipcRenderer.invoke(IPC.panelHttpRequest, request) as Promise<PanelHttpResponse>,
   say: (text) => ipcRenderer.invoke(IPC.panelSay, text) as Promise<void>,
+  sendToPlugin: (action, payload) => ipcRenderer.send(IPC.panelToPlugin, action, payload),
   plugins: {
     list: () => ipcRenderer.invoke(IPC.panelPluginsList) as Promise<PluginInfo[]>,
     setEnabled: (id, enabled) =>

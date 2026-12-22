@@ -32,6 +32,14 @@ const HOTKEY_FIXTURES_ROOT = join(
   'fixtures',
   'plugins-hotkey',
 )
+const EMOTE_FIXTURES_ROOT = join(
+  process.cwd(),
+  'apps',
+  'shell',
+  'tests',
+  'fixtures',
+  'plugins-emote',
+)
 const SDK_ENTRY = join(process.cwd(), 'packages', 'plugin-sdk', 'src', 'index.ts')
 const UI_ENTRY = join(process.cwd(), 'packages', 'ui', 'src', 'index.tsx')
 
@@ -128,6 +136,8 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
         openPanel: (pluginId, request) => opened.push({ pluginId, request }),
         toast: (pluginId, message) => toasted.push({ pluginId, message }),
         say: () => {},
+        emote: () => {},
+        notify: () => {},
         reportError: () => {},
       },
     })
@@ -178,6 +188,8 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
         openPanel: () => {},
         toast: (pluginId, message) => toasted.push({ pluginId, message }),
         say: () => {},
+        emote: () => {},
+        notify: () => {},
         reportError: () => {},
       },
       services: {
@@ -261,6 +273,8 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
         openPanel: () => {},
         toast: () => {},
         say: () => {},
+        emote: () => {},
+        notify: () => {},
         reportError: () => {},
       },
     })
@@ -318,6 +332,8 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
         openPanel: () => {},
         toast: () => {},
         say: (pluginId, message) => said.push({ pluginId, message }),
+        emote: () => {},
+        notify: () => {},
         reportError: () => {},
       },
     })
@@ -406,6 +422,8 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
         openPanel: () => {},
         toast: () => {},
         say: () => {},
+        emote: () => {},
+        notify: () => {},
         reportError: (pluginId, message) => reported.push({ pluginId, message }),
       },
       services,
@@ -418,8 +436,54 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
     expect(hotkeyProbe().error).toContain('占用')
     expect(registry.findCommand('hotkey-demo:0')).toBeDefined()
   })
-})
+  it('pet.emote/pet.notify 校验并转发，onPanelMessage 在卸载后不再收到消息', async () => {
+    const emotes: Array<string | null> = []
+    const notices: Array<{ title: string; body?: string }> = []
+    const registry = await loadPlugins({
+      roots: [EMOTE_FIXTURES_ROOT],
+      buildDir,
+      sdkEntry: SDK_ENTRY,
+      uiEntry: UI_ENTRY,
+      log: () => {},
+      handlers: {
+        openPanel: () => {},
+        toast: () => {},
+        say: () => {},
+        emote: (_pluginId, action) => emotes.push(action),
+        notify: (_pluginId, title, body) =>
+          notices.push(body === undefined ? { title } : { title, body }),
+        reportError: () => {},
+      },
+      services: baseServices({ register: () => () => {} }),
+    })
 
+    expect(registry.errors).toEqual([])
+    const run = (label: string): void => {
+      const command = registry.commands.find((item) => item.label === label)
+      expect(command).toBeDefined()
+      void command?.run()
+    }
+    run('覆盖姿态')
+    run('还原姿态')
+    run('通知')
+    expect(emotes).toEqual(['stretch', null])
+    expect(notices).toEqual([{ title: '番茄钟完成', body: '休息一下' }])
+    expect(() => run('坏姿态')).toThrow('不支持的姿态')
+    expect(() => run('坏通知')).toThrow('非空消息')
+
+    const probe = (
+      globalThis as unknown as {
+        __emoteProbe: { panelMessages: Array<{ action: string; payload: unknown }> }
+      }
+    ).__emoteProbe
+    registry.emitPanelMessage('emote-demo', 'start', { at: 1 })
+    expect(probe.panelMessages).toEqual([{ action: 'start', payload: { at: 1 } }])
+
+    await registry.dispose()
+    registry.emitPanelMessage('emote-demo', 'start', { at: 2 })
+    expect(probe.panelMessages).toHaveLength(1)
+  })
+})
 function hotkeyProbe(): { events: string[]; clipboard: string[]; error: string } {
   return (
     globalThis as unknown as {

@@ -55,7 +55,7 @@
 |---|---|---|---|
 | [013](.scratch/pethub/tickets/013-剪贴板历史与全局快捷键.md) | clipboard-history + pet.hotkey + 剪贴板监听 | 009, 010 | DONE |
 | [014](.scratch/pethub/tickets/014-http-sender.md) | http-sender + Kit 补输入类组件 | 009, 010 | DONE |
-| [015](.scratch/pethub/tickets/015-番茄钟与工作态覆盖.md) | pomodoro + 工作态覆盖 + 系统通知 | 008, 010 | TODO |
+| [015](.scratch/pethub/tickets/015-番茄钟与工作态覆盖.md) | pomodoro + 工作态覆盖 + 系统通知 | 008, 010 | DONE |
 | [016](.scratch/pethub/tickets/016-插件模板脚手架.md) | 插件模板脚手架（保障 30 分钟闭环） | 011, 012 | TODO |
 
 **M2 出口判据**：四个插件全部只用公共 API 写成，日常真用。
@@ -70,8 +70,10 @@
 | [027](.scratch/pethub/tickets/027-面板可缩放与缩放适配.md) | 面板可缩放（抓手 + 插件声明尺寸 + 记忆）+ Ctrl 滚轮缩放 | 008, 014 | DONE |
 | [028](.scratch/pethub/tickets/028-http-sender全放行白名单.md) | http-sender 全放行白名单（工具插件语义） | 014 | DONE |
 
-- 027 完成备注：面板卡片右下角抓手 + 主进程光标轮询 setBounds（沿用拖窗模式），尺寸钳制 360×260 ~ 720×900 且不越工作区；插件可 `pet.ui.panel({ width, height })` 声明默认尺寸（loader 校验正数并取整）；优先级 记住 > 声明 > 360×420；`D:\Data\PetHub\panel-sizes.json` 按 `pluginId:panelId` 记忆，脏数据丢弃/钳制；替换面板尺寸不同时保留左上角重排并重新吸附宠物；Ctrl+滚轮经 IPC `setZoomFactor` 0.8~1.5（60ms 节流），新开面板重置回 1.0；偏差：透明窗 outer 尺寸比请求约多 4 DIP（沿用已知行为）；CDP 10/10
-- 028 完成备注：发现 `*://*` 不带端口只匹配默认端口（本地 3212 仍弹窗），httpPolicy 补端口通配语法 `*://*:*`（port='any'，兼容 IPv6），parsePermission/isHostAllowed 单测补全端口通配；http-sender 清单改 `["*://*:*"]` 后任意域名+端口不再弹确认；verify-http-sender 去掉弹窗步骤并补持久化等待（14/14），verify-panel-resize CDP 10/10
+- 027 完成备注：面板卡片右下角抓手 + 主进程光标轮询 setBounds（沿用拖窗模式），尺寸钳制 360×260 ~ 720×900 且不越工作区；插件可 `pet.ui.panel({ width, height })` 声明默认尺寸（loader 校验正数并取整）；优先级 记住 > 声明 > 360×420；`D:\Data\PetHub\panel-sizes.json` 按 `pluginId:panelId` 记忆，脏数据丢弃/钳制；替换面板尺寸不同时保留左上角重排并重新吸附宠物；Ctrl+滚轮经 IPC `setZoomFactor` 0.8~1.5（60ms 节流），新开面板重置回 1.0；偏差：透明窗 outer 尺寸比请求约多 4 DIP（沿用已知行为）；CDP 10/10；用户人工目视检查通过（2026-12-22），跳过进一步实机验证
+- 028 完成备注：发现 `*://*` 不带端口只匹配默认端口（本地 3212 仍弹窗），httpPolicy 补端口通配语法 `*://*:*`（port='any'，兼容 IPv6），parsePermission/isHostAllowed 单测补全端口通配；http-sender 清单改 `["*://*:*"]` 后任意域名+端口不再弹确认；verify-http-sender 去掉弹窗步骤并补持久化等待（14/14），verify-panel-resize CDP 10/10；用户人工目视检查通过（2026-12-22），跳过进一步实机验证
+
+- 015 完成备注：SDK 新增 `pet.emote(AvatarAction|null)`（主进程记录活动覆盖并转发宠物窗，面板关闭/插件卸载自动清空）、`pet.notify(title, body?)`（Electron 原生通知）、`pet.onPanelMessage` + 面板 `send(action, payload)` 轻量消息桥；内置 pomodoro 插件（lib 纯逻辑注入时钟：绝对 endsAt 计时无累计漂移、暂停/继续/重置/清洗恢复；主进程定时器独立于面板，运行中覆盖姿态 stretch、到时 notify + 气泡 + 庆祝姿态 pet 4 秒后复原、panelOpen 重放覆盖；面板 25:00 倒计时/进度/开始暂停重置按钮轮询存储）；卸载经 dispose 清定时器与姿态。单测 47 文件 370 例；CDP verify-pomodoro 12/12（默认/开始覆盖/关闭面板继续/重开剩余与姿态/暂停冻结/继续/重置/庆祝气泡后复原/禁用后不再触发）
 
 ## 收尾（M2 → 首版验收）
 
@@ -140,3 +142,4 @@
 | 2026-12-22 | 013 剪贴板历史与全局快捷键完成：异步剪贴板轮询 + 环形缓冲（上限 50、相邻去重、自身写入不回灌）+ 磁盘持久化；`pet.hotkey` 冲突/失败报错进插件管理器；内置 clipboard-history（列表/搜索/回贴/删除/清空/快捷键可配）；面板关闭重注册、托盘隐藏后快捷键仍可用。单测 44 文件 345 例，CDP 17/17 全通过（曾有历史遗留的自定义快捷键 Shift+Q 干扰复测，脚本已改为显式重置并覆盖自定义快捷键用例） |
 | 2026-12-22 | 014 http-sender 完成：Kit 补 Input/Select/Switch/Tabs/Progress；面板开放 `http.request`（SDK PanelHost.http → IPC → 按所属插件 permissions 走 009 原有白名单与确认弹窗，无绕过）；httpService 错误归一为可读中文并保留原始码；内置 http-sender（表单/headers 编辑/发送态进度/响应视图与截断提示/填写记忆）。单测 45 文件 356 例，CDP 14/14 全通过 |
 | 2026-12-22 | 027 面板可缩放与 028 白名单修正：右下角抓手拖拽缩放（光标轮询 + 同步 PanelSession + 宠物吸附）、`pet.ui.panel({width,height})` 默认尺寸、panel-sizes.json 记忆、Ctrl+滚轮缩放 0.8~1.5（重开复位）；httpPolicy 补端口通配 `*://*:*`，http-sender 改全放行无弹窗。单测 46 文件 363 例；CDP verify-panel-resize 10/10、verify-http-sender 14/14 |
+| 2026-12-22 | 015 番茄钟与工作态覆盖完成：SDK 补 `pet.emote`/`pet.notify`/`pet.onPanelMessage` 与面板 `send` 消息桥；主进程系统通知与姿态覆盖清理（面板关闭/插件卸载）；内置 pomodoro（可注入时钟纯逻辑 + 主进程定时器 + 面板倒计时/控制）。单测 47 文件 370 例；CDP verify-pomodoro 12/12 |
