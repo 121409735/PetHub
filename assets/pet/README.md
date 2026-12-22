@@ -152,5 +152,5 @@ assets/pet/skins/
 - 出图：ImageGen 以本皮肤 `poses/neutral.png` 为角色/服装参考（`image1`），以内置同动作姿态 `assets/pet/poses/<file>` 为姿态参考（`image2`），保持同一角色、同一画风与白底；`lie-peek.png` 要求横向边缘线下方完全留白（只探头与双手）。
 - 构建：`npm run build:skins`（等价 `node scripts/build-pet-sheet.mjs --all-skins`，单套可用 `--skin <id>`，输出目录可用 `--out <dir>` 覆盖），输出到 `release/skins/<id>/`：`pet-sheet.png`、`preview.png`、`pet-atlas.json`、`avatar.json`（可直接作为用户皮肤包放入 `D:\Data\PetHub\avatars\<id>\`）。
 - 校验：`npm run check:skins`（等价 `node scripts/check-pet-atlas.mjs --all-skins`，单套 `--skin <id>`）。色板取该皮肤 `skin.json`；姿态未齐时自动按半成品模式校验（跳过缺姿态的格位，`partial: true` 并在 `pending` 列出待补文件），姿态齐全后按完整规则严格校验。
-- 阶段 1（关键帧：`neutral`、`walk-a`、`walk-b`、`pet-happy`、`work-typing`、`lie-peek`）已完成 4 套共 24 张；剩余 17 张/套待补，补齐后 `release/skins/<id>/` 即为完整皮肤包。
+- 状态：阶段 2 完成——4 套各 23 张（共 92 张）全部落盘，`npm run check:skins` 4/4 严格通过（`partial: false`）；完整包已安装到 `D:\Data\PetHub\avatars\<id>\`（切换器可见可切换，实机验证 19/19）。
 - 皮肤色板定义在各皮肤 `skin.json`，`scripts/pet-skin-lib.mjs` 负责加载与合法性校验（id 匹配、12 色以内、`#rrggbb`、不重复）。
