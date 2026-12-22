@@ -18,7 +18,13 @@ function manifestWith(actions: Record<string, string>) {
 }
 
 const atlas: PetAtlas = {
-  meta: { image: 'sheet.png', frameWidth: 16, frameHeight: 16, columns: 4, anchor: { x: 8, y: 16 } },
+  meta: {
+    image: 'sheet.png',
+    frameWidth: 16,
+    frameHeight: 16,
+    columns: 4,
+    anchor: { x: 8, y: 16 },
+  },
   animations: {
     idle: { fps: 4, loop: true, frames: [0] },
     pet: { fps: 2, loop: false, frames: [0, 1] },
@@ -49,7 +55,11 @@ describe('resolveAtlasAnimation', () => {
     expect(resolveAtlasAnimation(atlas, manifest, 'drag')).toBe('drag')
     expect(resolveAtlasAnimation(atlas, manifest, 'work')).toBeNull()
     expect(resolveAtlasAnimation(atlas, manifest, 'lie')).toBeNull()
-    const noDrag: PetAtlas = { ...atlas, animations: { idle: atlas.animations.idle, pet: atlas.animations.pet } }
+    const noDrag: PetAtlas = {
+      ...atlas,
+      animations: { idle: atlas.animations.idle, pet: atlas.animations.pet },
+    }
     expect(resolveAtlasAnimation(noDrag, manifest, 'drag')).toBeNull()
+    expect(resolveAtlasAnimation(noDrag, manifest, 'walk')).toBeNull()
   })
 })

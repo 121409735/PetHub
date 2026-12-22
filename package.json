@@ -18,7 +18,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "postinstall": "node scripts/postinstall.mjs",
-    "new-plugin": "node scripts/create-plugin.mjs"
+    "new-plugin": "node scripts/create-plugin.mjs",
+    "build:pet-sheet": "node scripts/build-pet-sheet.mjs",
+    "check:atlas": "node scripts/check-pet-atlas.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

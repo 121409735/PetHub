@@ -4,10 +4,16 @@ import { isHitAtPixel, type PixelBuffer } from '../../pet/hit'
 import { DROP_REBOUND_MS, sampleMotion, type MotionPose } from '../../pet/motion'
 import { advancePlayback, startPlayback } from '../../pet/playback'
 import type { SmallActionKind } from '../../pet/smallAction'
-import type { AvatarAction, AvatarAdapterV0, AvatarManifest, AvatarSize, AvatarTickResult } from '../types'
+import type {
+  AvatarAction,
+  AvatarAdapterV0,
+  AvatarManifest,
+  AvatarSize,
+  AvatarTickResult,
+} from '../types'
 
 const CROSSFADE_MS = 120
-const LOOP_ACTIONS: ReadonlySet<AvatarAction> = new Set(['drag', 'work', 'lie'])
+const LOOP_ACTIONS: ReadonlySet<AvatarAction> = new Set(['drag', 'work', 'lie', 'walk'])
 const SMALL_ACTIONS: ReadonlySet<AvatarAction> = new Set(['stretch', 'lookAround', 'tidy'])
 
 export interface AtlasAdapterOptions {
@@ -116,7 +122,9 @@ export function createAtlasAdapter(options: AtlasAdapterOptions): AvatarAdapterV
 
       if (image.complete && image.naturalWidth > 0) {
         const liveDpr =
-          typeof window !== 'undefined' && window.devicePixelRatio > 0 ? window.devicePixelRatio : dpr
+          typeof window !== 'undefined' && window.devicePixelRatio > 0
+            ? window.devicePixelRatio
+            : dpr
         const backingWidth = canvasBackingSize(size.width, liveDpr)
         const backingHeight = canvasBackingSize(size.height, liveDpr)
         const q = (value: number): number => Math.round(value * 50) / 50

@@ -20,6 +20,7 @@ describe('atlas', () => {
         'sleepy',
         'stretch',
         'tidy',
+        'walk',
         'work',
       ].sort(),
     )

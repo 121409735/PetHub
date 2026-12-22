@@ -75,6 +75,7 @@ const BREATH_PROFILES: Record<string, BreathProfile> = {
   drag: { periodMs: 1400, amp: 0.0, swayDeg: 3.0, swayPeriodMs: 720 },
   pet: { periodMs: 320, amp: 0.02, swayDeg: 2.0, swayPeriodMs: 640 },
   annoyed: { periodMs: 180, amp: 0.0, swayDeg: 1.6, swayPeriodMs: 150 },
+  walk: { periodMs: 500, amp: 0.012, swayDeg: 1.2, swayPeriodMs: 1000 },
 }
 
 export function breathingPose(animation: string, nowMs: number): MotionPose {

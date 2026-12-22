@@ -46,8 +46,7 @@ export interface AvatarManifest {
 }
 
 export type AvatarManifestParseResult =
-  | { ok: true; manifest: AvatarManifest }
-  | { ok: false; error: string }
+  { ok: true; manifest: AvatarManifest } | { ok: false; error: string }
 
 export const BUILTIN_AVATAR_MANIFEST: AvatarManifest = {
   schemaVersion: 1,
@@ -70,6 +69,7 @@ export const BUILTIN_AVATAR_MANIFEST: AvatarManifest = {
     drag: 'drag',
     work: 'work',
     lie: 'lie',
+    walk: 'walk',
   },
 }
 

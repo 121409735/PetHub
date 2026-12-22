@@ -1,20 +1,30 @@
-import { readFileSync, writeFileSync } from 'node:fs'
 import { deflateSync, inflateSync } from 'node:zlib'
 
-const ROOT = 'D:/Workspace/AiWorkSpace/PetHub'
-const POSES = `${ROOT}/assets/pet/poses`
-const OUT = `${ROOT}/apps/shell/src/renderer/src/assets/pet/pet-sheet.png`
+export const PALETTE = [
+  '#2e2a5a',
+  '#423d93',
+  '#5c5ab5',
+  '#6c5ce7',
+  '#8a86e3',
+  '#b3acf5',
+  '#d9d2fc',
+  '#ffffff',
+  '#fbe9e2',
+  '#f3cbbb',
+  '#e8b2a2',
+  '#ee9fae',
+]
 
-const FRAME = 256
-const COLS = 4
-const CENTER_X = 128
-const FOOT_Y = 250
-const MAX_H = 238
-const MAX_W = 244
-const PEEK_MAX_W = 214
-const PEEK_MAX_H = 170
+export function parseHex(hex) {
+  const value = hex.replace('#', '')
+  return [
+    Number.parseInt(value.slice(0, 2), 16),
+    Number.parseInt(value.slice(2, 4), 16),
+    Number.parseInt(value.slice(4, 6), 16),
+  ]
+}
 
-function decodePng(buf) {
+export function decodePng(buf) {
   let pos = 8
   let width = 0
   let height = 0
@@ -104,7 +114,7 @@ function chunk(type, data) {
   return Buffer.concat([head, data, crc])
 }
 
-function encodePng(width, height, rgba) {
+export function encodePng(width, height, rgba) {
   const stride = width * 4
   const raw = Buffer.alloc((stride + 1) * height)
   for (let y = 0; y < height; y += 1) {
@@ -125,7 +135,7 @@ function encodePng(width, height, rgba) {
 }
 
 // 白底抠图：边界洪泛 + 边缘 1px 半透明，保留插画平涂色块内部的白色高光
-function cutoutWhiteBg(img) {
+export function cutoutWhiteBg(img) {
   const { width: w, height: h, data } = img
   const isWhite = new Uint8Array(w * h)
   for (let i = 0; i < w * h; i += 1) {
@@ -189,7 +199,7 @@ function cutoutWhiteBg(img) {
   return { width: w, height: h, data: out }
 }
 
-function trim(img) {
+export function trim(img) {
   const { width: w, height: h, data } = img
   let x0 = w
   let y0 = h
@@ -214,7 +224,7 @@ function trim(img) {
   return { width: tw, height: th, data: out }
 }
 
-function flipH(img) {
+export function flipH(img) {
   const { width: w, height: h, data } = img
   const out = Buffer.alloc(w * h * 4)
   for (let y = 0; y < h; y += 1) {
@@ -226,7 +236,7 @@ function flipH(img) {
 }
 
 // 面积平均缩小（预乘 alpha 避免白边）
-function resizeArea(img, dw, dh) {
+export function resizeArea(img, dw, dh) {
   const { width: sw, height: sh, data } = img
   const out = Buffer.alloc(dw * dh * 4)
   const scaleX = sw / dw
@@ -276,7 +286,7 @@ function resizeArea(img, dw, dh) {
   return { width: dw, height: dh, data: out }
 }
 
-function blit(sheet, sheetW, sheetH, img, ox, oy) {
+export function blit(sheet, sheetW, sheetH, img, ox, oy) {
   for (let y = 0; y < img.height; y += 1) {
     const ty = oy + y
     if (ty < 0 || ty >= sheetH) continue
@@ -298,51 +308,36 @@ function blit(sheet, sheetW, sheetH, img, ox, oy) {
   }
 }
 
-function loadPose(name, options = {}) {
-  const img = cutoutWhiteBg(decodePng(readFileSync(`${POSES}/${name}.png`)))
-  return trim(img)
-}
-
-function placeFrame(sheet, sheetW, sheetH, slot, img, maxW, maxH, allowUp = false) {
-  const scale = Math.min(maxW / img.width, maxH / img.height, allowUp ? 99 : 1)
-  const dw = Math.max(1, Math.round(img.width * scale))
-  const dh = Math.max(1, Math.round(img.height * scale))
-  const resized = resizeArea(img, dw, dh)
-  const col = slot % COLS
-  const row = Math.floor(slot / COLS)
-  const ox = col * FRAME + Math.round(CENTER_X - dw / 2)
-  const oy = row * FRAME + Math.round(FOOT_Y - dh)
-  blit(sheet, sheetW, sheetH, resized, ox, oy)
-  return { dw, dh }
-}
-
-const sheetW = COLS * FRAME
-const sheetH = 4 * FRAME
-const sheet = Buffer.alloc(sheetW * sheetH * 4)
-
-const neutral = loadPose('neutral')
-const lookSide = loadPose('look-side')
-const poses = {
-  0: neutral,
-  4: loadPose('sleepy-nod'),
-  8: loadPose('stretch-peak'),
-  9: lookSide,
-  10: flipH(lookSide),
-  11: loadPose('pet-happy'),
-  12: loadPose('annoyed'),
-  13: loadPose('drag-dangle'),
-  14: loadPose('work-typing'),
-  15: loadPose('lie-peek'),
-}
-const meta = {}
-for (const [slot, img] of Object.entries(poses)) {
-  const s = Number(slot)
-  if (s === 15) {
-    meta[s] = placeFrame(sheet, sheetW, sheetH, s, img, PEEK_MAX_W, PEEK_MAX_H)
-  } else {
-    meta[s] = placeFrame(sheet, sheetW, sheetH, s, img, MAX_W, MAX_H)
+// 全图 RGB 就近映射到固定色板；alpha 保持不变以保留边缘抗锯齿
+export function quantizeToPalette(width, height, data, palette = PALETTE) {
+  const colors = palette.map(parseHex)
+  const cache = new Map()
+  let mapped = 0
+  for (let i = 0; i < width * height; i += 1) {
+    const o = i * 4
+    if (data[o + 3] === 0) continue
+    const key = (data[o] << 16) | (data[o + 1] << 8) | data[o + 2]
+    let best = cache.get(key)
+    if (best === undefined) {
+      let bestDist = Number.POSITIVE_INFINITY
+      best = 0
+      for (let c = 0; c < colors.length; c += 1) {
+        const dr = data[o] - colors[c][0]
+        const dg = data[o + 1] - colors[c][1]
+        const db = data[o + 2] - colors[c][2]
+        const dist = dr * dr + dg * dg + db * db
+        if (dist < bestDist) {
+          bestDist = dist
+          best = c
+        }
+      }
+      cache.set(key, best)
+    }
+    const target = colors[best]
+    data[o] = target[0]
+    data[o + 1] = target[1]
+    data[o + 2] = target[2]
+    mapped += 1
   }
+  return mapped
 }
-writeFileSync(OUT, encodePng(sheetW, sheetH, sheet))
-console.log('saved', OUT, `${sheetW}x${sheetH}`, 'neutral trimmed', neutral.width, neutral.height)
-console.log('placements', meta)

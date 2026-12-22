@@ -1,7 +1,8 @@
 :root {
+  /* 强调色与 assets/pet 图集 12 色色板对齐（scripts/pet-sheet-lib.mjs） */
   --pet-accent: #6c5ce7;
-  --pet-accent-strong: #5446c9;
-  --pet-accent-soft: #efedff;
+  --pet-accent-strong: #423d93;
+  --pet-accent-soft: #d9d2fc;
   --pet-ink: #3b3670;
   --pet-ink-soft: #8a86a8;
   --pet-danger: #c0473f;
