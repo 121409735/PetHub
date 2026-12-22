@@ -1,16 +1,28 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAX_BODY_DISPLAY,
+  MAX_CHAIN_STEPS,
+  buildChainStepRequest,
   buildRequest,
+  chainSnapshot,
   cleanErrorMessage,
+  emptyChain,
+  emptyChainStep,
   emptyForm,
   formatBytes,
+  formatResponseBody,
   formatElapsed,
   formSnapshot,
+  interpolateTemplate,
+  makeStepContext,
   parseHeaderRows,
+  prettyJson,
+  readJsonPath,
+  sanitizeSavedChain,
   sanitizeSavedForm,
   statusKind,
   truncateBody,
+  type ChainContext,
   type HeaderRow,
 } from './lib'
 
@@ -147,5 +159,162 @@ describe('http-sender 历史填写', () => {
     expect(restored?.remember).toBe(true)
     expect(restored?.headers.length).toBe(20)
     expect(restored?.headers[0].name).toBe('ok')
+  })
+})
+
+describe('http-sender JSON 美化', () => {
+  it('合法 JSON 缩进美化，非法 JSON 给出错误', () => {
+    expect(prettyJson('{"a":1,"b":[2,3]}')).toEqual({
+      ok: true,
+      text: '{\n  "a": 1,\n  "b": [\n    2,\n    3\n  ]\n}',
+    })
+    expect(prettyJson('  ')).toEqual({ ok: false, error: '内容为空' })
+    const bad = prettyJson('{oops')
+    expect(bad.ok).toBe(false)
+  })
+
+  it('响应体只在是 JSON 对象/数组时格式化，其他原样返回', () => {
+    expect(formatResponseBody('{"x":1}')).toEqual({ text: '{\n  "x": 1\n}', json: true })
+    expect(formatResponseBody('plain text')).toEqual({ text: 'plain text', json: false })
+    expect(formatResponseBody('')).toEqual({ text: '', json: false })
+    expect(formatResponseBody('123')).toEqual({ text: '123', json: false })
+    expect(formatResponseBody('{bad')).toEqual({ text: '{bad', json: false })
+  })
+})
+
+describe('http-sender 链式请求变量', () => {
+  it('readJsonPath 支持点路径、数组下标与引号键，错误信息具体', () => {
+    const data = { data: { token: 't-1', list: [{ id: 7 }, { id: 9 }], 'a.b': 'dot' } }
+    expect(readJsonPath(data, 'data.token')).toEqual({ ok: true, value: 't-1' })
+    expect(readJsonPath(data, 'data.list[1].id')).toEqual({ ok: true, value: 9 })
+    expect(readJsonPath(data, 'data["a.b"]')).toEqual({ ok: true, value: 'dot' })
+    expect(readJsonPath(data, 'data.missing')).toMatchObject({ ok: false })
+    expect(readJsonPath(data, 'data.list[5]')).toMatchObject({ ok: false })
+    expect(readJsonPath(data, 'data.list.id')).toMatchObject({ ok: false })
+    expect(readJsonPath(data, 'data.list[')).toMatchObject({ ok: false })
+    expect(readJsonPath(data, 'data.list[abc]')).toMatchObject({ ok: false })
+  })
+
+  it('interpolateTemplate 支持步骤路径、原始响应体与 prev 别名', () => {
+    const context: ChainContext = {
+      login: {
+        status: 200,
+        body: '{"data":{"token":"abc","n":3,"nil":null}}',
+        json: { data: { token: 'abc', n: 3, nil: null } },
+      },
+      text: { status: 200, body: 'hello' },
+    }
+    context.prev = context.login
+    expect(
+      interpolateTemplate('https://a.test/{{login.data.token}}?n={{prev.data.n}}', context),
+    ).toEqual({
+      ok: true,
+      text: 'https://a.test/abc?n=3',
+    })
+    expect(interpolateTemplate('raw={{text}}', context)).toEqual({ ok: true, text: 'raw=hello' })
+    expect(interpolateTemplate('x={{login.data.nil}}', context)).toEqual({ ok: true, text: 'x=' })
+    expect(interpolateTemplate('{{unknown.x}}', context)).toMatchObject({ ok: false })
+    expect(interpolateTemplate('{{text.a}}', context)).toMatchObject({ ok: false })
+    expect(interpolateTemplate('{{login.data.missing}}', context)).toMatchObject({ ok: false })
+  })
+
+  it('buildChainStepRequest 替换地址/header/body 并校验步骤名与超时', () => {
+    const context: ChainContext = {
+      login: {
+        status: 200,
+        body: '{"data":{"token":"abc"}}',
+        json: { data: { token: 'abc' } },
+      },
+    }
+    const step = {
+      id: 1,
+      name: 'profile',
+      method: 'POST',
+      url: 'https://a.test/users/{{login.data.token}}',
+      headers: [row('Authorization', 'Bearer {{login.data.token}}')],
+      body: '{"token":"{{login.data.token}}"}',
+    }
+    const built = buildChainStepRequest(step, 0, context, '5000')
+    expect(built.ok).toBe(true)
+    if (built.ok) {
+      expect(built.request).toMatchObject({
+        url: 'https://a.test/users/abc',
+        method: 'POST',
+        body: '{"token":"abc"}',
+        headers: { Authorization: 'Bearer abc' },
+        timeoutMs: 5000,
+      })
+    }
+
+    expect(buildChainStepRequest({ ...step, name: 'prev' }, 0, context, '5000')).toMatchObject({
+      ok: false,
+    })
+    expect(buildChainStepRequest({ ...step, name: 'a b' }, 0, context, '5000')).toMatchObject({
+      ok: false,
+    })
+    expect(buildChainStepRequest({ ...step, url: '   ' }, 0, context, '5000')).toMatchObject({
+      ok: false,
+    })
+    expect(buildChainStepRequest(step, 0, context, '0')).toMatchObject({ ok: false })
+    // 空名称回退为 stepN
+    const unnamed = buildChainStepRequest({ ...step, name: '  ' }, 2, context, '5000')
+    expect(unnamed.ok).toBe(true)
+  })
+
+  it('链式表单快照可恢复，脏数据被清洗', () => {
+    const chain = emptyChain()
+    chain.steps = [
+      {
+        ...emptyChainStep(0),
+        name: 'login',
+        method: 'POST',
+        url: 'https://a.test/login',
+        body: '{}',
+      },
+      { ...emptyChainStep(1), name: 'profile', headers: [row('Authorization', 'Bearer x')] },
+    ]
+    chain.timeoutMs = '3000'
+    chain.stopOnError = false
+    const restored = sanitizeSavedChain(chainSnapshot(chain))
+    expect(restored?.steps.map((step) => [step.name, step.method, step.url])).toEqual([
+      ['login', 'POST', 'https://a.test/login'],
+      ['profile', 'GET', ''],
+    ])
+    expect(restored?.steps[1]?.headers.map((item) => [item.name, item.value])).toEqual([
+      ['Authorization', 'Bearer x'],
+    ])
+    expect(restored?.timeoutMs).toBe('3000')
+    expect(restored?.stopOnError).toBe(false)
+
+    expect(sanitizeSavedChain('nope')).toBeNull()
+    expect(sanitizeSavedChain({ steps: [] })).toBeNull()
+    const dirty = sanitizeSavedChain({
+      steps: [
+        null,
+        { name: 1, method: 'TRACE', url: 2, headers: [{ name: 'ok', value: '1' }, null] },
+        ...Array.from({ length: 20 }, () => ({ name: 'dup' })),
+      ],
+      timeoutMs: 5,
+      stopOnError: 'yes',
+    })
+    // 前 12 条里有一条 null 被丢弃，所以剩 11 步
+    expect(dirty?.steps.length).toBe(MAX_CHAIN_STEPS - 1)
+    expect(dirty?.steps[0]).toMatchObject({ name: 'step1', method: 'GET', url: '' })
+    expect(dirty?.stopOnError).toBe(true)
+  })
+
+  it('makeStepContext 解析 JSON 响应并保留原始 body/headers/status', () => {
+    const ctx = makeStepContext({
+      status: 201,
+      body: '{"id":5}',
+      headers: { 'content-type': 'application/json' },
+    })
+    expect(ctx).toEqual({
+      status: 201,
+      body: '{"id":5}',
+      headers: { 'content-type': 'application/json' },
+      json: { id: 5 },
+    })
+    expect(makeStepContext({ status: 200, body: 'plain' }).json).toBeUndefined()
   })
 })

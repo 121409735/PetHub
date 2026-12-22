@@ -15,6 +15,8 @@ import {
   type PetPanelState,
   type PluginErrorInfo,
   type PluginInfo,
+  type PluginScaffoldResult,
+  type PluginTemplateInfo,
 } from '../shared/ipc'
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
@@ -54,6 +56,8 @@ const panelApi: PetPanelApi = {
   getPanelState: () => ipcRenderer.invoke(IPC.panelGetState) as Promise<PanelState | null>,
   onPanelState: (listener) => subscribe<PanelState>(IPC.panelStateEvent, listener),
   closePanel: () => ipcRenderer.send(IPC.panelClose),
+  selectTab: (pluginId, panelId) => ipcRenderer.send(IPC.panelSelectTab, pluginId, panelId),
+  closeTab: (pluginId, panelId) => ipcRenderer.send(IPC.panelCloseTab, pluginId, panelId),
   startDrag: () => ipcRenderer.send(IPC.panelDragStart),
   endDrag: () => ipcRenderer.send(IPC.panelDragEnd),
   startResize: () => ipcRenderer.send(IPC.panelResizeStart),
@@ -69,22 +73,40 @@ const panelApi: PetPanelApi = {
   clearClipboardHistory: () => ipcRenderer.invoke(IPC.panelClipboardClear) as Promise<void>,
   onClipboardChange: (listener) => subscribe<ClipboardEntry>(IPC.clipboardChanged, listener),
   storage: {
-    get: <T>(key: string) => ipcRenderer.invoke(IPC.panelStorageGet, key) as Promise<T | undefined>,
-    set: (key, value) => ipcRenderer.invoke(IPC.panelStorageSet, key, value) as Promise<void>,
-    remove: (key) => ipcRenderer.invoke(IPC.panelStorageRemove, key) as Promise<void>,
+    get: <T>(key: string, pluginId?: string) =>
+      ipcRenderer.invoke(IPC.panelStorageGet, key, pluginId) as Promise<T | undefined>,
+    set: (key, value, pluginId) =>
+      ipcRenderer.invoke(IPC.panelStorageSet, key, value, pluginId) as Promise<void>,
+    remove: (key, pluginId) =>
+      ipcRenderer.invoke(IPC.panelStorageRemove, key, pluginId) as Promise<void>,
   },
-  httpRequest: (request) =>
-    ipcRenderer.invoke(IPC.panelHttpRequest, request) as Promise<PanelHttpResponse>,
-  say: (text) => ipcRenderer.invoke(IPC.panelSay, text) as Promise<void>,
-  sendToPlugin: (action, payload) =>
-    ipcRenderer.invoke(IPC.panelToPlugin, action, payload) as Promise<unknown>,
+  httpRequest: (request, pluginId) =>
+    ipcRenderer.invoke(IPC.panelHttpRequest, request, pluginId) as Promise<PanelHttpResponse>,
+  say: (text, pluginId) => ipcRenderer.invoke(IPC.panelSay, text, pluginId) as Promise<void>,
+  sendToPlugin: (action, payload, pluginId) =>
+    ipcRenderer.invoke(IPC.panelToPlugin, action, payload, pluginId) as Promise<unknown>,
   plugins: {
-    list: () => ipcRenderer.invoke(IPC.panelPluginsList) as Promise<PluginInfo[]>,
-    setEnabled: (id, enabled) =>
-      ipcRenderer.invoke(IPC.panelPluginsSetEnabled, id, enabled) as Promise<void>,
-    reveal: (id) => ipcRenderer.invoke(IPC.panelPluginsReveal, id) as Promise<void>,
-    errors: () => ipcRenderer.invoke(IPC.panelPluginsErrors) as Promise<PluginErrorInfo[]>,
-    logs: () => ipcRenderer.invoke(IPC.panelPluginsLogs) as Promise<string[]>,
+    list: (pluginId) => ipcRenderer.invoke(IPC.panelPluginsList, pluginId) as Promise<PluginInfo[]>,
+    setEnabled: (id, enabled, pluginId) =>
+      ipcRenderer.invoke(IPC.panelPluginsSetEnabled, id, enabled, pluginId) as Promise<void>,
+    reveal: (id, pluginId) =>
+      ipcRenderer.invoke(IPC.panelPluginsReveal, id, pluginId) as Promise<void>,
+    errors: (pluginId) =>
+      ipcRenderer.invoke(IPC.panelPluginsErrors, pluginId) as Promise<PluginErrorInfo[]>,
+    logs: (pluginId) => ipcRenderer.invoke(IPC.panelPluginsLogs, pluginId) as Promise<string[]>,
+    templates: (pluginId) =>
+      ipcRenderer.invoke(IPC.panelPluginsTemplates, pluginId) as Promise<PluginTemplateInfo[]>,
+    scaffold: (input, pluginId) =>
+      ipcRenderer.invoke(
+        IPC.panelPluginsScaffold,
+        input,
+        pluginId,
+      ) as Promise<PluginScaffoldResult>,
+    installFromFolder: (pluginId) =>
+      ipcRenderer.invoke(
+        IPC.panelPluginsInstallFolder,
+        pluginId,
+      ) as Promise<PluginScaffoldResult | null>,
   },
   avatar: {
     list: () => ipcRenderer.invoke(IPC.avatarList) as Promise<AvatarInfo[]>,
@@ -92,7 +114,8 @@ const panelApi: PetPanelApi = {
       (ipcRenderer.invoke(IPC.avatarGetState) as Promise<AvatarState>).then(
         (state) => state.active,
       ),
-    activate: (id) => ipcRenderer.invoke(IPC.avatarActivate, id) as Promise<void>,
+    activate: (id, pluginId) =>
+      ipcRenderer.invoke(IPC.avatarActivate, id, pluginId) as Promise<void>,
     revealFolder: () => ipcRenderer.invoke(IPC.avatarReveal) as Promise<void>,
     onChanged: (listener) => subscribe<AvatarChangedEvent>(IPC.avatarChanged, listener),
   },

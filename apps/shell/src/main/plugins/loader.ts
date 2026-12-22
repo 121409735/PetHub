@@ -115,6 +115,9 @@ function unavailableServices(): PluginServices {
       reveal: unavailable('plugins'),
       errors: unavailable('plugins'),
       logs: unavailable('plugins'),
+      templates: unavailable('plugins'),
+      scaffold: unavailable('plugins'),
+      installFromFolder: unavailable('plugins'),
     },
     commands: {
       list: unavailable('commands'),
@@ -464,6 +467,15 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
       },
       logs() {
         return requireManagement().logs()
+      },
+      templates() {
+        return requireManagement().templates()
+      },
+      scaffold(input) {
+        return requireManagement().scaffold(input)
+      },
+      installFromFolder() {
+        return requireManagement().installFromFolder()
       },
     },
     bus: {

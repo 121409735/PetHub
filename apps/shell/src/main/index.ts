@@ -32,6 +32,7 @@ import {
 } from './overlayLayout'
 import { clampPanelToWorkArea, dockPetUnderPanel } from './panelLayout'
 import { PanelSession } from './panelSession'
+import { closePanelTab, openPanelTab, panelTabKey, selectPanelTab } from './panelTabs'
 import {
   clampPanelSize,
   clampPanelZoom,
@@ -54,7 +55,6 @@ import { loadSettings, savePetPosition } from './settings'
 import { createCleanupRegistry, shouldQuitOnWindowAllClosed } from './lifecycle'
 import type { NormalizedPanelRequest } from './plugins/loader'
 import { createPluginManager, type PluginManager } from './plugins/manager'
-import { panelSwitchEvents } from './plugins/panelEvents'
 import { PluginRegistry } from './plugins/registry'
 import { createClipboardService } from './services/clipboard'
 import { createHotkeyService } from './services/hotkey'
@@ -65,10 +65,12 @@ import {
   contextMenuSize,
   IPC,
   PANEL_MIN_SIZE,
+  PANEL_SIZE,
   type AvatarChangedEvent,
   type AvatarState,
   type OverlayKind,
   type PanelState,
+  type PanelTab,
   type PetLayout,
   type PetPanelState,
   type Point,
@@ -143,6 +145,8 @@ interface PanelWindow {
   dragTimer: NodeJS.Timeout | null
   dragOffset: Point | null
   resizeTimer: NodeJS.Timeout | null
+  /** 每个标签页期望的面板尺寸，切换标签时恢复 */
+  tabSizes: Map<string, Size>
 }
 
 let pet: PetWindow | null = null
@@ -201,6 +205,12 @@ function uiEntryPath(): string {
   return app.isPackaged
     ? join(process.resourcesPath, 'ui', 'index.tsx')
     : join(app.getAppPath(), '../../packages/ui/src/index.tsx')
+}
+
+function templatesRootPath(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'templates')
+    : join(app.getAppPath(), '../../templates')
 }
 
 function pluginRoots(): Array<{ dir: string; builtin: boolean }> {
@@ -525,25 +535,29 @@ function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): voi
   // 全局快捷键在宠物收进托盘后仍要能拉起面板：先恢复宠物窗口再定位面板
   if (pet === null || pet.win.isDestroyed()) showPet()
   if (pet === null || pet.win.isDestroyed()) return
-  const state: PanelState = {
+  const incoming: PanelTab = {
     pluginId,
     panelId: request.panelId,
     title: request.title ?? pluginId,
     props: request.props,
   }
   const size = resolvePanelSize(request, panelSizes[panelSizeKey(pluginId, request.panelId)])
+  const tabKey = panelTabKey(incoming)
 
   if (panelWindow !== null && !panelWindow.win.isDestroyed()) {
-    const previous = panelWindow.state
+    const owned = panelWindow
+    const outcome = openPanelTab(owned.state, incoming)
+    const state = outcome.state
     const result = panelSession.open(state, pet.baseRect, workAreaForPoint(petCenter(pet)), size)
-    panelWindow.state = state
+    owned.state = state
+    owned.tabSizes.set(tabKey, size)
     if (result.kind === 'replaced' && result.layout !== undefined) {
-      panelWindow.win.setBounds(result.layout.panel)
+      owned.win.setBounds(result.layout.panel)
       syncPanelRect(result.layout.panel)
     }
-    panelWindow.win.webContents.send(IPC.panelStateEvent, state)
-    for (const event of panelSwitchEvents(previous, state)) {
-      pluginManager?.emitPanelEvent(event.pluginId, event.type, event.panelId)
+    owned.win.webContents.send(IPC.panelStateEvent, state)
+    if (outcome.added || outcome.sameActive) {
+      pluginManager?.emitPanelEvent(pluginId, 'panelOpen', incoming.panelId)
     }
     return
   }
@@ -552,6 +566,8 @@ function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): voi
     panelSession.close()
   }
 
+  const initial = openPanelTab(null, incoming)
+  const state = initial.state
   const result = panelSession.open(state, pet.baseRect, workAreaForPoint(petCenter(pet)), size)
   if (result.kind === 'opened') {
     movePetTo(pet, { x: result.layout.pet.x, y: result.layout.pet.y })
@@ -564,6 +580,7 @@ function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): voi
     dragTimer: null,
     dragOffset: null,
     resizeTimer: null,
+    tabSizes: new Map([[tabKey, size]]),
   }
   panelWindow = owned
 
@@ -583,9 +600,7 @@ function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): voi
   win.on('moved', () => followMovedPanel(win, owned, true))
 
   sendPanelOpenState(true)
-  for (const event of panelSwitchEvents(null, state)) {
-    pluginManager?.emitPanelEvent(event.pluginId, event.type, event.panelId)
-  }
+  pluginManager?.emitPanelEvent(pluginId, 'panelOpen', incoming.panelId)
 }
 
 function closePluginPanel(options: { restorePet: boolean }): Rectangle | null {
@@ -604,8 +619,48 @@ function closePluginPanel(options: { restorePet: boolean }): Rectangle | null {
     movePetTo(pet, { x: closed.prePanelRect.x, y: closed.prePanelRect.y })
   }
   sendPanelOpenState(false)
-  pluginManager?.emitPanelEvent(closed.current.pluginId, 'panelClose', closed.current.panelId)
+  for (const tab of closed.current.tabs) {
+    pluginManager?.emitPanelEvent(tab.pluginId, 'panelClose', tab.panelId)
+  }
   return closed.prePanelRect
+}
+
+function applyPanelTabState(owned: PanelWindow, next: PanelState): void {
+  owned.state = next
+  if (pet !== null && !pet.win.isDestroyed()) {
+    const size = owned.tabSizes.get(panelTabKey(next)) ?? PANEL_SIZE
+    const result = panelSession.open(next, pet.baseRect, workAreaForPoint(petCenter(pet)), size)
+    if (result.kind === 'replaced' && result.layout !== undefined) {
+      owned.win.setBounds(result.layout.panel)
+      syncPanelRect(result.layout.panel)
+    }
+  }
+  if (!owned.win.isDestroyed()) owned.win.webContents.send(IPC.panelStateEvent, next)
+}
+
+function selectPanelTabInternal(owned: PanelWindow, pluginId: string, panelId: string): void {
+  if (panelWindow !== owned || owned.win.isDestroyed()) return
+  const next = selectPanelTab(owned.state, pluginId, panelId)
+  if (next === null || next === owned.state) return
+  applyPanelTabState(owned, next)
+}
+
+function closePanelTabInternal(
+  owned: PanelWindow,
+  pluginId: string,
+  panelId: string,
+  options: { restorePet: boolean },
+): void {
+  if (panelWindow !== owned || owned.win.isDestroyed()) return
+  const outcome = closePanelTab(owned.state, pluginId, panelId)
+  if (outcome === null) return
+  if (outcome.state === null) {
+    closePluginPanel({ restorePet: options.restorePet })
+    return
+  }
+  owned.tabSizes.delete(panelTabKey(outcome.closed))
+  pluginManager?.emitPanelEvent(outcome.closed.pluginId, 'panelClose', outcome.closed.panelId)
+  applyPanelTabState(owned, outcome.state)
 }
 
 function showPluginToast(pluginId: string, message: string): void {
@@ -950,6 +1005,18 @@ ipcMain.on(IPC.panelClose, (event) => {
   closePluginPanel({ restorePet: true })
 })
 
+ipcMain.on(IPC.panelSelectTab, (event, pluginId: unknown, panelId: unknown) => {
+  const owned = currentPanelWindow(event)
+  if (!owned || typeof pluginId !== 'string' || typeof panelId !== 'string') return
+  selectPanelTabInternal(owned, pluginId, panelId)
+})
+
+ipcMain.on(IPC.panelCloseTab, (event, pluginId: unknown, panelId: unknown) => {
+  const owned = currentPanelWindow(event)
+  if (!owned || typeof pluginId !== 'string' || typeof panelId !== 'string') return
+  closePanelTabInternal(owned, pluginId, panelId, { restorePet: true })
+})
+
 ipcMain.on(IPC.panelDragStart, (event) => {
   const owned = currentPanelWindow(event)
   if (!owned || owned.dragTimer !== null) return
@@ -1027,6 +1094,7 @@ ipcMain.on(IPC.panelResizeEnd, (event) => {
   const key = panelSizeKey(owned.state.pluginId, owned.state.panelId)
   const size = { width: session.panelRect.width, height: session.panelRect.height }
   panelSizes[key] = size
+  owned.tabSizes.set(panelTabKey(owned.state), size)
   savePanelSize(PANEL_SIZES_PATH, key, size)
 })
 
@@ -1043,22 +1111,37 @@ ipcMain.handle(IPC.panelGetState, (event) => {
   return owned ? owned.state : null
 })
 
-ipcMain.handle(IPC.panelSay, (event, text: unknown) => {
+function resolvePanelPlugin(owned: PanelWindow, requested: unknown): string {
+  if (requested === undefined || requested === null) return owned.state.pluginId
+  if (typeof requested === 'string' && owned.state.tabs.some((tab) => tab.pluginId === requested)) {
+    return requested
+  }
+  throw new Error('面板不属于该插件')
+}
+
+ipcMain.handle(IPC.panelSay, (event, text: unknown, pluginId: unknown) => {
   const owned = currentPanelWindow(event)
   if (!owned) return
   if (typeof text !== 'string' || text.trim() === '') return
-  showPluginSay(owned.state.pluginId, text.trim())
+  showPluginSay(resolvePanelPlugin(owned, pluginId), text.trim())
 })
 
-ipcMain.handle(IPC.panelToPlugin, async (event, action: unknown, payload: unknown) => {
-  const owned = currentPanelWindow(event)
-  if (!owned) throw new Error('面板已关闭')
-  if (typeof action !== 'string' || action.trim() === '') {
-    throw new Error('send 需要非空 action')
-  }
-  if (pluginManager === null) return undefined
-  return pluginManager.emitPanelMessage(owned.state.pluginId, action.trim(), payload)
-})
+ipcMain.handle(
+  IPC.panelToPlugin,
+  async (event, action: unknown, payload: unknown, pluginId: unknown) => {
+    const owned = currentPanelWindow(event)
+    if (!owned) throw new Error('面板已关闭')
+    if (typeof action !== 'string' || action.trim() === '') {
+      throw new Error('send 需要非空 action')
+    }
+    if (pluginManager === null) return undefined
+    return pluginManager.emitPanelMessage(
+      resolvePanelPlugin(owned, pluginId),
+      action.trim(),
+      payload,
+    )
+  },
+)
 
 ipcMain.handle(IPC.emoteGet, () => pluginEmote?.action ?? null)
 
@@ -1068,43 +1151,78 @@ function requirePanelManagement(pluginId: string): void {
   }
 }
 
-ipcMain.handle(IPC.panelPluginsList, (event) => {
+ipcMain.handle(IPC.panelPluginsList, (event, pluginId: unknown) => {
   const owned = currentPanelWindow(event)
   if (!owned) return []
-  requirePanelManagement(owned.state.pluginId)
+  requirePanelManagement(resolvePanelPlugin(owned, pluginId))
   return pluginManager === null ? [] : pluginManager.list()
 })
 
-ipcMain.handle(IPC.panelPluginsSetEnabled, async (event, id: unknown, enabled: unknown) => {
-  const owned = currentPanelWindow(event)
-  if (!owned) return
-  requirePanelManagement(owned.state.pluginId)
-  if (typeof id !== 'string' || typeof enabled !== 'boolean') {
-    throw new Error('setEnabled 需要插件 id 与布尔开关')
-  }
-  if (pluginManager !== null) await pluginManager.setEnabled(id, enabled)
-})
+ipcMain.handle(
+  IPC.panelPluginsSetEnabled,
+  async (event, id: unknown, enabled: unknown, pluginId: unknown) => {
+    const owned = currentPanelWindow(event)
+    if (!owned) return
+    requirePanelManagement(resolvePanelPlugin(owned, pluginId))
+    if (typeof id !== 'string' || typeof enabled !== 'boolean') {
+      throw new Error('setEnabled 需要插件 id 与布尔开关')
+    }
+    if (pluginManager !== null) await pluginManager.setEnabled(id, enabled)
+  },
+)
 
-ipcMain.handle(IPC.panelPluginsReveal, async (event, id: unknown) => {
+ipcMain.handle(IPC.panelPluginsReveal, async (event, id: unknown, pluginId: unknown) => {
   const owned = currentPanelWindow(event)
   if (!owned) return
-  requirePanelManagement(owned.state.pluginId)
+  requirePanelManagement(resolvePanelPlugin(owned, pluginId))
   if (typeof id !== 'string') throw new Error('reveal 需要插件 id')
   if (pluginManager !== null) await pluginManager.reveal(id)
 })
 
-ipcMain.handle(IPC.panelPluginsErrors, (event) => {
+ipcMain.handle(IPC.panelPluginsErrors, (event, pluginId: unknown) => {
   const owned = currentPanelWindow(event)
   if (!owned) return []
-  requirePanelManagement(owned.state.pluginId)
+  requirePanelManagement(resolvePanelPlugin(owned, pluginId))
   return pluginManager === null ? [] : pluginManager.errors()
 })
 
-ipcMain.handle(IPC.panelPluginsLogs, (event) => {
+ipcMain.handle(IPC.panelPluginsLogs, (event, pluginId: unknown) => {
   const owned = currentPanelWindow(event)
   if (!owned) return []
-  requirePanelManagement(owned.state.pluginId)
+  requirePanelManagement(resolvePanelPlugin(owned, pluginId))
   return pluginManager === null ? [] : pluginManager.logs()
+})
+
+ipcMain.handle(IPC.panelPluginsTemplates, (event, pluginId: unknown) => {
+  const owned = currentPanelWindow(event)
+  if (!owned) return []
+  requirePanelManagement(resolvePanelPlugin(owned, pluginId))
+  return pluginManager === null ? [] : pluginManager.templates()
+})
+
+ipcMain.handle(IPC.panelPluginsScaffold, async (event, input: unknown, pluginId: unknown) => {
+  const owned = currentPanelWindow(event)
+  if (!owned) throw new Error('面板已关闭')
+  requirePanelManagement(resolvePanelPlugin(owned, pluginId))
+  if (pluginManager === null) throw new Error('插件管理器尚未就绪')
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+    throw new Error('scaffold 需要插件信息')
+  }
+  const raw = input as Record<string, unknown>
+  return pluginManager.scaffold({
+    id: typeof raw.id === 'string' ? raw.id : '',
+    name: typeof raw.name === 'string' ? raw.name : '',
+    ...(typeof raw.icon === 'string' ? { icon: raw.icon } : {}),
+    ...(typeof raw.template === 'string' ? { template: raw.template } : {}),
+  })
+})
+
+ipcMain.handle(IPC.panelPluginsInstallFolder, async (event, pluginId: unknown) => {
+  const owned = currentPanelWindow(event)
+  if (!owned) throw new Error('面板已关闭')
+  requirePanelManagement(resolvePanelPlugin(owned, pluginId))
+  if (pluginManager === null) throw new Error('插件管理器尚未就绪')
+  return pluginManager.installFromFolder()
 })
 
 ipcMain.handle(IPC.panelCommandsList, (event) => {
@@ -1126,14 +1244,15 @@ ipcMain.handle(IPC.avatarList, (event) => {
   return avatarService.list()
 })
 
-ipcMain.handle(IPC.avatarActivate, (event, id: unknown) => {
+ipcMain.handle(IPC.avatarActivate, (event, id: unknown, pluginId: unknown) => {
   const owned = currentPanelWindow(event)
   if (!owned) throw new Error('没有可用的面板窗口')
   if (typeof id !== 'string' || id.trim() === '') throw new Error('activate 需要形象 id')
-  if (!pluginRegistry.hasPermission(owned.state.pluginId, 'avatar')) {
-    throw new Error(`插件「${owned.state.pluginId}」未声明 "avatar" 权限，无法切换形象`)
+  const owner = resolvePanelPlugin(owned, pluginId)
+  if (!pluginRegistry.hasPermission(owner, 'avatar')) {
+    throw new Error(`插件「${owner}」未声明 "avatar" 权限，无法切换形象`)
   }
-  avatarService.activate(id.trim(), `面板 ${owned.state.pluginId}`)
+  avatarService.activate(id.trim(), `面板 ${owner}`)
 })
 
 ipcMain.handle(IPC.avatarReveal, async (event) => {
@@ -1306,29 +1425,33 @@ void app.whenReady().then(async () => {
     if (!currentPanelWindow(event)) return
     await clipboardService.clear()
   })
-  ipcMain.handle(IPC.panelStorageGet, (event, key: unknown) => {
+  ipcMain.handle(IPC.panelStorageGet, (event, key: unknown, pluginId: unknown) => {
     const owned = currentPanelWindow(event)
     if (!owned) return undefined
     if (typeof key !== 'string') throw new Error('storage.get 需要 key')
-    return pluginStorage.get(owned.state.pluginId, key)
+    return pluginStorage.get(resolvePanelPlugin(owned, pluginId), key)
   })
-  ipcMain.handle(IPC.panelStorageSet, async (event, key: unknown, value: unknown) => {
-    const owned = currentPanelWindow(event)
-    if (!owned) return
-    if (typeof key !== 'string') throw new Error('storage.set 需要 key')
-    await pluginStorage.set(owned.state.pluginId, key, value)
-  })
-  ipcMain.handle(IPC.panelStorageRemove, async (event, key: unknown) => {
+  ipcMain.handle(
+    IPC.panelStorageSet,
+    async (event, key: unknown, value: unknown, pluginId: unknown) => {
+      const owned = currentPanelWindow(event)
+      if (!owned) return
+      if (typeof key !== 'string') throw new Error('storage.set 需要 key')
+      await pluginStorage.set(resolvePanelPlugin(owned, pluginId), key, value)
+    },
+  )
+  ipcMain.handle(IPC.panelStorageRemove, async (event, key: unknown, pluginId: unknown) => {
     const owned = currentPanelWindow(event)
     if (!owned) return
     if (typeof key !== 'string') throw new Error('storage.remove 需要 key')
-    await pluginStorage.remove(owned.state.pluginId, key)
+    await pluginStorage.remove(resolvePanelPlugin(owned, pluginId), key)
   })
-  ipcMain.handle(IPC.panelHttpRequest, (event, request: unknown) => {
+  ipcMain.handle(IPC.panelHttpRequest, (event, request: unknown, pluginId: unknown) => {
     const owned = currentPanelWindow(event)
     if (!owned) throw new Error('面板已关闭，无法发送请求')
-    const permissions = pluginRegistry.getPlugin(owned.state.pluginId)?.permissions ?? []
-    return httpService.request(owned.state.pluginId, permissions, request)
+    const owner = resolvePanelPlugin(owned, pluginId)
+    const permissions = pluginRegistry.getPlugin(owner)?.permissions ?? []
+    return httpService.request(owner, permissions, request)
   })
 
   pluginManager = createPluginManager({
@@ -1342,6 +1465,23 @@ void app.whenReady().then(async () => {
     revealPlugin: async (dir) => {
       const result = await shell.openPath(dir)
       if (result !== '') console.error(`[plugins] 打开插件目录失败：${result}`)
+    },
+    scaffold: {
+      templatesRoot: templatesRootPath(),
+      userPluginsDir: join(DATA_DIR, 'plugins'),
+      pickFolder: async () => {
+        const options: Electron.OpenDialogOptions = {
+          title: '选择要安装的插件文件夹',
+          properties: ['openDirectory'],
+        }
+        const owner =
+          panelWindow !== null && !panelWindow.win.isDestroyed() ? panelWindow.win : undefined
+        const result =
+          owner === undefined
+            ? await dialog.showOpenDialog(options)
+            : await dialog.showOpenDialog(owner, options)
+        return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0]
+      },
     },
     handlers: {
       openPanel: openPluginPanel,
@@ -1386,13 +1526,19 @@ void app.whenReady().then(async () => {
         pet.win.webContents.send(IPC.commands, registry.menuCommands())
       }
       if (panelWindow !== null && !panelWindow.win.isDestroyed()) {
-        if (!registry.hasPlugin(panelWindow.state.pluginId)) {
-          closePluginPanel({ restorePet: true })
-        } else if (
-          changedPluginIds === undefined ||
-          changedPluginIds.includes(panelWindow.state.pluginId)
-        ) {
-          panelWindow.win.webContents.send(IPC.panelReload)
+        const owned = panelWindow
+        for (const tab of [...owned.state.tabs]) {
+          if (!registry.hasPlugin(tab.pluginId)) {
+            closePanelTabInternal(owned, tab.pluginId, tab.panelId, { restorePet: true })
+          }
+        }
+        if (panelWindow === owned && !owned.win.isDestroyed()) {
+          if (
+            changedPluginIds === undefined ||
+            owned.state.tabs.some((tab) => changedPluginIds.includes(tab.pluginId))
+          ) {
+            owned.win.webContents.send(IPC.panelReload)
+          }
         }
       }
       const renderers = registry.avatarRenderers()

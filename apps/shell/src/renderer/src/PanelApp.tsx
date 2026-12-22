@@ -1,5 +1,6 @@
 import {
   Component,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -16,6 +17,7 @@ import type {
   PanelPluginsApi,
   PanelState,
   PanelStorageApi,
+  PanelTab,
 } from '../../shared/ipc'
 
 const TOAST_DURATION_MS = 1800
@@ -41,6 +43,74 @@ interface PanelComponentProps {
   plugins: PanelPluginsApi
   avatar: PanelAvatarApi
   commands: PanelCommandsApi
+}
+
+interface TabHost {
+  clipboard: PanelComponentProps['clipboard']
+  storage: PanelComponentProps['storage']
+  http: PanelComponentProps['http']
+  plugins: PanelComponentProps['plugins']
+  avatar: PanelComponentProps['avatar']
+  commands: PanelComponentProps['commands']
+  say(message: string): void
+  send(action: string, payload?: unknown): Promise<unknown>
+}
+
+const hostCache = new Map<string, TabHost>()
+
+function createTabHost(pluginId: string): TabHost {
+  return {
+    clipboard: {
+      writeText: (text) => window.petPanel.writeClipboard(text),
+      readText: () => window.petPanel.readClipboard(),
+      history: () => window.petPanel.clipboardHistory(),
+      remove: (id) => window.petPanel.removeClipboardEntry(id),
+      clear: () => window.petPanel.clearClipboardHistory(),
+      onChange: (listener) => window.petPanel.onClipboardChange(listener),
+    },
+    storage: {
+      get: <T = unknown,>(key: string) => window.petPanel.storage.get<T>(key, pluginId),
+      set: (key, value) => window.petPanel.storage.set(key, value, pluginId),
+      remove: (key) => window.petPanel.storage.remove(key, pluginId),
+    },
+    http: {
+      request: (request) => window.petPanel.httpRequest(request, pluginId),
+    },
+    plugins: {
+      list: () => window.petPanel.plugins.list(pluginId),
+      setEnabled: (id, enabled) => window.petPanel.plugins.setEnabled(id, enabled, pluginId),
+      reveal: (id) => window.petPanel.plugins.reveal(id, pluginId),
+      errors: () => window.petPanel.plugins.errors(pluginId),
+      logs: () => window.petPanel.plugins.logs(pluginId),
+      templates: () => window.petPanel.plugins.templates(pluginId),
+      scaffold: (input) => window.petPanel.plugins.scaffold(input, pluginId),
+      installFromFolder: () => window.petPanel.plugins.installFromFolder(pluginId),
+    },
+    avatar: {
+      list: () => window.petPanel.avatar.list(),
+      active: () => window.petPanel.avatar.active(),
+      activate: (id) => window.petPanel.avatar.activate(id, pluginId),
+      revealFolder: () => window.petPanel.avatar.revealFolder(),
+      onChanged: (listener) => window.petPanel.avatar.onChanged(listener),
+    },
+    commands: {
+      list: () => window.petPanel.commands.list(),
+      run: (id) => window.petPanel.commands.run(id),
+    },
+    say: (message) => {
+      void window.petPanel.say(message, pluginId)
+    },
+    send: (action, payload) => window.petPanel.sendToPlugin(action, payload, pluginId),
+  }
+}
+
+function getTabHost(pluginId: string): TabHost {
+  let host = hostCache.get(pluginId)
+  if (host === undefined) {
+    host = createTabHost(pluginId)
+    hostCache.set(pluginId, host)
+  }
+  return host
 }
 
 interface LoadedPanel {
@@ -90,24 +160,127 @@ function extractPanelComponent(
   return typeof component === 'function' ? (component as ComponentType<PanelComponentProps>) : null
 }
 
+function panelKey(tab: Pick<PanelTab, 'pluginId' | 'panelId'>): string {
+  return `${tab.pluginId}:${tab.panelId}`
+}
+
+let loadChain: Promise<void> = Promise.resolve()
+
+/**
+ * 插件面板脚本通过全局 __petPluginBundle 注册组件，并发加载会互相覆盖；
+ * 用队列串行加载，每个脚本 onload 后立即取出组件再加载下一个。
+ */
+function loadPanelComponent(
+  pluginId: string,
+  panelId: string,
+  rev: number,
+): Promise<Omit<LoadedPanel, 'key'>> {
+  const run = (): Promise<Omit<LoadedPanel, 'key'>> =>
+    new Promise((resolve) => {
+      const boot = globalThis as PluginBundleGlobal
+      boot.__petPluginBundle = undefined
+      const script = document.createElement('script')
+      script.src = `pethub-plugin://panel/${encodeURIComponent(pluginId)}/panel.js?rev=${rev}`
+      script.async = true
+      const finish = (result: Omit<LoadedPanel, 'key'>): void => {
+        script.remove()
+        resolve(result)
+      }
+      script.onload = () => {
+        const Component = extractPanelComponent(boot.__petPluginBundle, panelId)
+        if (Component !== null) {
+          finish({ Component, error: null })
+        } else {
+          finish({ Component: null, error: `插件 ${pluginId} 未提供面板「${panelId}」` })
+        }
+      }
+      script.onerror = () => {
+        finish({ Component: null, error: `无法加载插件 ${pluginId} 的面板脚本` })
+      }
+      document.body.appendChild(script)
+    })
+  const result = loadChain.then(run, run)
+  loadChain = result.then(
+    () => undefined,
+    () => undefined,
+  )
+  return result
+}
+
+interface PanelTabPaneProps {
+  tab: PanelTab
+  active: boolean
+  reloadSeq: number
+  toast(message: string): void
+  onClose(): void
+}
+
+function PanelTabPane({ tab, active, reloadSeq, toast, onClose }: PanelTabPaneProps) {
+  const key = `${panelKey(tab)}:${reloadSeq}`
+  const [loaded, setLoaded] = useState<LoadedPanel>({ key: '', Component: null, error: null })
+
+  useEffect(() => {
+    let cancelled = false
+    setLoaded({ key, Component: null, error: null })
+    void loadPanelComponent(tab.pluginId, tab.panelId, reloadSeq).then((result) => {
+      if (!cancelled) setLoaded({ key, ...result })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [tab.pluginId, tab.panelId, reloadSeq, key])
+
+  const ready = loaded.key === key
+  const Active = ready ? loaded.Component : null
+  const error = ready ? loaded.error : null
+  const host = getTabHost(tab.pluginId)
+
+  return (
+    <div className="panel-tab-pane" role="tabpanel" hidden={!active}>
+      {error !== null ? (
+        <div className="panel-error">{error}</div>
+      ) : Active !== null ? (
+        <PanelErrorBoundary key={key}>
+          <Active
+            props={tab.props}
+            close={onClose}
+            toast={toast}
+            say={host.say}
+            send={host.send}
+            clipboard={host.clipboard}
+            storage={host.storage}
+            http={host.http}
+            plugins={host.plugins}
+            avatar={host.avatar}
+            commands={host.commands}
+          />
+        </PanelErrorBoundary>
+      ) : (
+        <div className="panel-loading">加载中…</div>
+      )}
+    </div>
+  )
+}
+
 export function PanelApp() {
   const [state, setState] = useState<PanelState | null>(null)
-  const [loaded, setLoaded] = useState<LoadedPanel>({ key: '', Component: null, error: null })
   const [toastText, setToastText] = useState<string | null>(null)
   const [reloadSeq, setReloadSeq] = useState(0)
+  const stateRef = useRef<PanelState | null>(null)
   const toastTimer = useRef<number | null>(null)
   const dragging = useRef(false)
   const resizing = useRef(false)
   const lastWheelAt = useRef(0)
+  stateRef.current = state
 
-  const showToast = (message: string): void => {
+  const showToast = useCallback((message: string): void => {
     setToastText(message)
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
     toastTimer.current = window.setTimeout(() => {
       toastTimer.current = null
       setToastText(null)
     }, TOAST_DURATION_MS)
-  }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -128,7 +301,10 @@ export function PanelApp() {
       })
     })
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') panel.closePanel()
+      if (event.key !== 'Escape') return
+      const current = stateRef.current
+      if (current === null) panel.closePanel()
+      else panel.closeTab(current.pluginId, current.panelId)
     }
     const endDrag = (): void => {
       if (!dragging.current) return
@@ -171,48 +347,10 @@ export function PanelApp() {
         toastTimer.current = null
       }
     }
-  }, [])
-
-  const pluginId = state?.pluginId ?? ''
-  const panelId = state?.panelId ?? ''
-
-  useEffect(() => {
-    if (pluginId === '' || panelId === '') return
-    const key = `${pluginId}:${panelId}:${reloadSeq}`
-    let cancelled = false
-    setLoaded({ key, Component: null, error: null })
-
-    const boot = globalThis as PluginBundleGlobal
-    boot.__petPluginBundle = undefined
-    const script = document.createElement('script')
-    script.src = `pethub-plugin://panel/${encodeURIComponent(pluginId)}/panel.js?rev=${reloadSeq}`
-    script.async = true
-    script.onload = () => {
-      if (cancelled) return
-      const Component = extractPanelComponent(boot.__petPluginBundle, panelId)
-      if (Component !== null) {
-        setLoaded({ key, Component, error: null })
-      } else {
-        setLoaded({ key, Component: null, error: `插件 ${pluginId} 未提供面板「${panelId}」` })
-      }
-    }
-    script.onerror = () => {
-      if (cancelled) return
-      setLoaded({ key, Component: null, error: `无法加载插件 ${pluginId} 的面板脚本` })
-    }
-    document.body.appendChild(script)
-
-    return () => {
-      cancelled = true
-      script.onload = null
-      script.onerror = null
-      script.remove()
-    }
-  }, [pluginId, panelId, reloadSeq])
+  }, [showToast])
 
   if (state === null) return null
 
-  const close = (): void => window.petPanel.closePanel()
   const startDrag = (event: ReactMouseEvent<HTMLElement>): void => {
     if (event.button !== 0) return
     const target = event.target
@@ -227,51 +365,64 @@ export function PanelApp() {
     resizing.current = true
     window.petPanel.startResize()
   }
-  const key = `${state.pluginId}:${state.panelId}:${reloadSeq}`
-  const ready = loaded.key === key
-  const Active = ready ? loaded.Component : null
-  const error = ready ? loaded.error : null
+  const closeAll = (): void => window.petPanel.closePanel()
+  const selectTab = (tab: PanelTab): void => {
+    window.petPanel.selectTab(tab.pluginId, tab.panelId)
+  }
+  const closeTab = (tab: PanelTab): void => {
+    window.petPanel.closeTab(tab.pluginId, tab.panelId)
+  }
 
   return (
     <div className="panel-root">
       <div className="panel-card">
         <header className="panel-header" onMouseDown={startDrag}>
-          <span className="panel-title">{state.title}</span>
-          <button type="button" className="panel-close" aria-label="关闭面板" onClick={close}>
+          <div className="panel-tabs" role="tablist">
+            {state.tabs.map((tab) => {
+              const active = tab.pluginId === state.pluginId && tab.panelId === state.panelId
+              return (
+                <div
+                  key={panelKey(tab)}
+                  className={active ? 'panel-tab panel-tab--active' : 'panel-tab'}
+                >
+                  <span
+                    role="tab"
+                    aria-selected={active}
+                    className="panel-tab__label"
+                    title={tab.title}
+                    onClick={() => selectTab(tab)}
+                  >
+                    {tab.title}
+                  </span>
+                  {state.tabs.length > 1 && (
+                    <button
+                      type="button"
+                      className="panel-tab__close"
+                      aria-label={`关闭标签页 ${tab.title}`}
+                      onClick={() => closeTab(tab)}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          <button type="button" className="panel-close" aria-label="关闭面板" onClick={closeAll}>
             ×
           </button>
         </header>
         <div className="panel-content">
-          {error !== null ? (
-            <div className="panel-error">{error}</div>
-          ) : Active !== null ? (
-            <PanelErrorBoundary key={key}>
-              <Active
-                props={state.props}
-                close={close}
-                toast={showToast}
-                say={(message) => {
-                  void window.petPanel.say(message)
-                }}
-                send={(action, payload) => window.petPanel.sendToPlugin(action, payload)}
-                clipboard={{
-                  writeText: (text) => window.petPanel.writeClipboard(text),
-                  readText: () => window.petPanel.readClipboard(),
-                  history: () => window.petPanel.clipboardHistory(),
-                  remove: (id) => window.petPanel.removeClipboardEntry(id),
-                  clear: () => window.petPanel.clearClipboardHistory(),
-                  onChange: (listener) => window.petPanel.onClipboardChange(listener),
-                }}
-                storage={window.petPanel.storage}
-                http={{ request: (request) => window.petPanel.httpRequest(request) }}
-                plugins={window.petPanel.plugins}
-                avatar={window.petPanel.avatar}
-                commands={window.petPanel.commands}
-              />
-            </PanelErrorBoundary>
-          ) : (
-            <div className="panel-loading">加载中…</div>
-          )}
+          {state.tabs.map((tab) => (
+            <PanelTabPane
+              key={panelKey(tab)}
+              tab={tab}
+              active={tab.pluginId === state.pluginId && tab.panelId === state.panelId}
+              reloadSeq={reloadSeq}
+              toast={showToast}
+              onClose={() => closeTab(tab)}
+            />
+          ))}
         </div>
         <div
           className="panel-resize-grip"

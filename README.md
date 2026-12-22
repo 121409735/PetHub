@@ -27,7 +27,7 @@
 | `npm run build:icon` | 由 `assets/pet/icon-source.png` 生成 `apps/shell/resources/icon.ico` 与 `icon.png` |
 | `npm run build:tray-icon` | 由 `assets/pet/tray-icon-source.png` 生成多尺寸托盘图标 `apps/shell/resources/tray-icon.ico` |
 | `npm run build:installer` | 构建并打包 NSIS 安装包（输出 `release/`） |
-| `npm run new-plugin -- <id>` | 生成插件脚手架（默认落 `D:\Data\PetHub\plugins`，`--builtin` 落 `plugins/`） |
+| `npm run new-plugin -- <id>` | 生成插件脚手架（默认落 `D:\Data\PetHub\plugins`，`--builtin` 落 `plugins/`，`--template basic\|http` 选模板） |
 | `npm run build:pet-sheet` | 合成宠物图集与预览图 |
 | `npm run check:atlas` | 校验图集帧、锚点与色板 |
 
@@ -39,7 +39,7 @@
 - 免安装目录：`release/win-unpacked/`，可直接运行排查打包问题。
 - 打包缓存：`ELECTRON_BUILDER_CACHE` 默认 `D:\Data\electron-builder\cache`；下载走
   `https://npmmirror.com/mirrors/electron-builder-binaries/`（可用同名环境变量覆盖）。
-- 内置插件随包分发到 `安装目录\resources\plugins`；`@pet/plugin-sdk` 与 `@pet/ui` 源码在
+- 内置插件随包分发到 `安装目录\resources\plugins`；插件模板在 `resources/templates`；`@pet/plugin-sdk` 与 `@pet/ui` 源码在
   `resources/plugin-sdk`、`resources/ui`，用户插件在运行时由 esbuild 编译，二进制取自
   `resources/app.asar.unpacked`（electron-vite 产物顶部已注入 `ESBUILD_BINARY_PATH`）。
 - 当前未做代码签名，首次运行可能出现 SmartScreen 提示，属预期。
@@ -75,7 +75,7 @@ PetHub/
 ├─ packages/ui/           @pet/ui 设计 token 与组件库
 ├─ packages/plugin-sdk/   @pet/plugin-sdk 插件 API 门面与契约类型
 ├─ plugins/               内置 / 参考插件目录（含插件管理器、命令面板、形象切换器、Live2D 渲染器）
-├─ templates/plugin/      插件脚手架模板
+├─ templates/plugin/      插件脚手架模板（basic；plugin-http/ 为 HTTP 模板）
 ├─ scripts/               脚手架、图集/图标与安装包构建脚本
 ├─ assets/pet/            宠物形象素材与样张
 ├─ docs/                  索引、ADR、规格、插件开发指南、CHANGELOG 与 archive/

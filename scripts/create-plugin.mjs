@@ -4,7 +4,10 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url))
-const TEMPLATE_DIR = join(SCRIPT_DIR, '..', 'templates', 'plugin')
+const TEMPLATE_DIRS = {
+  basic: join(SCRIPT_DIR, '..', 'templates', 'plugin'),
+  http: join(SCRIPT_DIR, '..', 'templates', 'plugin-http'),
+}
 const BUILTIN_PLUGINS_DIR = join(SCRIPT_DIR, '..', 'plugins')
 const USER_PLUGINS_DIR = 'D:\\Data\\PetHub\\plugins'
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
@@ -30,12 +33,20 @@ export function renderPluginFiles(options) {
     typeof options.icon === 'string' && options.icon !== '' ? options.icon.trim() : 'star'
   if (!ICON_PATTERN.test(icon)) throw new Error('图标名只能使用小写字母、数字和连字符')
 
-  const manifest = JSON.parse(readFileSync(join(TEMPLATE_DIR, 'plugin.json'), 'utf8'))
+  const templateId = options.template ?? 'basic'
+  const templateDir = TEMPLATE_DIRS[templateId]
+  if (templateDir === undefined) {
+    throw new Error(
+      `未知插件模板：${templateId}（可选：${Object.keys(TEMPLATE_DIRS).join(' / ')}）`,
+    )
+  }
+
+  const manifest = JSON.parse(readFileSync(join(templateDir, 'plugin.json'), 'utf8'))
   manifest.id = options.id
   manifest.name = name
   manifest.icon = icon
 
-  const source = readFileSync(join(TEMPLATE_DIR, 'index.tsx'), 'utf8')
+  const source = readFileSync(join(templateDir, 'index.tsx'), 'utf8')
     .replaceAll('__PLUGIN_NAME__', escapeForSingleQuote(name))
     .replaceAll('__PLUGIN_ICON__', escapeForSingleQuote(icon))
 
@@ -70,6 +81,7 @@ function usage() {
 选项：
   --name <显示名>   插件显示名（默认与 id 相同）
   --icon <图标名>   菜单图标（默认 star）
+  --template <模板> 模板 id：basic（默认，计数面板）/ http（HTTP 工具）
   --dir <目录>      生成到指定插件根目录下的 <plugin-id>/
   --builtin         生成到仓库内置插件目录 plugins/（默认生成到用户插件目录 D:\\Data\\PetHub\\plugins）
   -h, --help        显示帮助
@@ -80,7 +92,14 @@ function usage() {
 }
 
 function parseArgs(argv) {
-  const options = { id: '', name: '', icon: 'star', dir: undefined, builtin: false }
+  const options = {
+    id: '',
+    name: '',
+    icon: 'star',
+    template: 'basic',
+    dir: undefined,
+    builtin: false,
+  }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '-h' || arg === '--help') {
@@ -91,12 +110,13 @@ function parseArgs(argv) {
       options.builtin = true
       continue
     }
-    if (arg === '--name' || arg === '--icon' || arg === '--dir') {
+    if (arg === '--name' || arg === '--icon' || arg === '--template' || arg === '--dir') {
       const value = argv[i + 1]
       if (value === undefined) throw new Error(`${arg} 缺少参数值`)
       i += 1
       if (arg === '--name') options.name = value
       else if (arg === '--icon') options.icon = value
+      else if (arg === '--template') options.template = value
       else options.dir = value
       continue
     }

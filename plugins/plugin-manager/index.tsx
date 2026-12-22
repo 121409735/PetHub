@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Button, CustomArea, Panel, PixelText } from '@pet/ui'
+import { Button, CustomArea, Input, Panel, PixelText, Select } from '@pet/ui'
 import {
   definePlugin,
   type PanelProps,
   type PluginErrorInfo,
   type PluginInfo,
+  type PluginTemplateInfo,
 } from '@pet/plugin-sdk'
 
 const STATUS_LABEL: Record<PluginInfo['status'], string> = {
@@ -19,12 +20,25 @@ const STATUS_COLOR: Record<PluginInfo['status'], string> = {
   error: 'var(--pet-danger)',
 }
 
+function cleanError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err)
+  return raw
+    .replace(/^Error invoking remote method '[^']*':\s*/, '')
+    .replace(/^(?:Type|Range|Syntax|Reference)?Error:\s*/, '')
+    .trim()
+}
+
 function PluginManagerPanel({ toast, plugins: host }: PanelProps) {
   const [plugins, setPlugins] = useState<PluginInfo[]>([])
   const [errors, setErrors] = useState<PluginErrorInfo[]>([])
   const [logs, setLogs] = useState<string[]>([])
+  const [templates, setTemplates] = useState<PluginTemplateInfo[]>([])
   const [showLogs, setShowLogs] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  const [templateId, setTemplateId] = useState('basic')
+  const [newId, setNewId] = useState('')
+  const [newName, setNewName] = useState('')
+  const [newIcon, setNewIcon] = useState('')
 
   const refresh = (): void => {
     void Promise.all([host.list(), host.errors()]).then(([list, errorList]) => {
@@ -32,6 +46,15 @@ function PluginManagerPanel({ toast, plugins: host }: PanelProps) {
       setErrors(errorList)
     })
     void host.logs().then(setLogs)
+    void host
+      .templates()
+      .then((list) => {
+        setTemplates(list)
+        setTemplateId((current) =>
+          list.some((item) => item.id === current) ? current : (list[0]?.id ?? 'basic'),
+        )
+      })
+      .catch(() => {})
   }
 
   useEffect(() => {
@@ -47,19 +70,118 @@ function PluginManagerPanel({ toast, plugins: host }: PanelProps) {
         refresh()
       })
       .catch((err: unknown) => {
-        toast(err instanceof Error ? err.message : String(err))
+        toast(cleanError(err))
       })
       .finally(() => setBusy(null))
   }
 
   const reveal = (plugin: PluginInfo): void => {
     host.reveal(plugin.id).catch((err: unknown) => {
-      toast(err instanceof Error ? err.message : String(err))
+      toast(cleanError(err))
     })
   }
 
+  const createPlugin = (): void => {
+    const id = newId.trim()
+    const name = newName.trim() === '' ? id : newName.trim()
+    if (id === '') {
+      toast('先填插件 id')
+      return
+    }
+    setBusy('@create')
+    host
+      .scaffold({
+        id,
+        name,
+        template: templateId,
+        ...(newIcon.trim() !== '' ? { icon: newIcon.trim() } : {}),
+      })
+      .then((result) => {
+        toast(`已创建并加载 ${result.id}`)
+        setNewId('')
+        setNewName('')
+        setNewIcon('')
+        refresh()
+      })
+      .catch((err: unknown) => {
+        toast(cleanError(err))
+      })
+      .finally(() => setBusy(null))
+  }
+
+  const installFromFolder = (): void => {
+    setBusy('@install')
+    host
+      .installFromFolder()
+      .then((result) => {
+        if (result === null) return
+        toast(`已安装并加载 ${result.id}`)
+        refresh()
+      })
+      .catch((err: unknown) => {
+        toast(cleanError(err))
+      })
+      .finally(() => setBusy(null))
+  }
+
+  const currentTemplate = templates.find((item) => item.id === templateId)
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <Panel title="添加插件">
+        <Select
+          label="模板"
+          value={templateId}
+          options={
+            templates.length === 0
+              ? [{ value: 'basic', label: '基础面板' }]
+              : templates.map((item) => ({ value: item.id, label: item.name }))
+          }
+          onChange={(event) => setTemplateId(event.target.value)}
+        />
+        {currentTemplate !== undefined && (
+          <span style={{ fontSize: 11, color: 'var(--pet-ink-soft)' }}>
+            {currentTemplate.description}
+          </span>
+        )}
+        <div style={{ display: 'flex', gap: 6 }}>
+          <Input
+            value={newId}
+            onChange={(event) => setNewId(event.target.value)}
+            placeholder="插件 id（小写字母/数字/连字符）"
+            aria-label="新插件 id"
+            spellCheck={false}
+            style={{ flex: 1.2, minWidth: 0 }}
+          />
+          <Input
+            value={newName}
+            onChange={(event) => setNewName(event.target.value)}
+            placeholder="显示名（默认同 id）"
+            aria-label="新插件名称"
+            style={{ flex: 1, minWidth: 0 }}
+          />
+        </div>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <Input
+            value={newIcon}
+            onChange={(event) => setNewIcon(event.target.value)}
+            placeholder="图标名（默认 star）"
+            aria-label="新插件图标"
+            spellCheck={false}
+            style={{ width: 140, flex: 'none' }}
+          />
+          <span style={{ flex: 1 }} />
+          <Button variant="soft" size="sm" disabled={busy !== null} onClick={installFromFolder}>
+            {busy === '@install' ? '选择中…' : '从文件夹安装'}
+          </Button>
+          <Button disabled={busy !== null || newId.trim() === ''} onClick={createPlugin}>
+            {busy === '@create' ? '创建中…' : '创建并加载'}
+          </Button>
+        </div>
+        <span style={{ fontSize: 11, color: 'var(--pet-ink-soft)' }}>
+          新插件会生成到用户插件目录并立即热加载，保存文件自动重载。
+        </span>
+      </Panel>
       <Panel title="插件列表">
         {plugins.length === 0 ? (
           <div style={{ color: 'var(--pet-ink-soft)' }}>还没有发现插件</div>

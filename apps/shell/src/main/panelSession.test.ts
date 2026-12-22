@@ -8,8 +8,20 @@ import type { WorkArea } from './placement'
 const WORK_AREA: WorkArea = { x: 0, y: 0, width: 1920, height: 1040 }
 const PET_RECT: Rect = { x: 1780, y: 880, width: 128, height: 128 }
 
-const STATE_A: PanelState = { pluginId: 'echo', panelId: 'main', title: 'Echo', props: { a: 1 } }
-const STATE_B: PanelState = { pluginId: 'demo', panelId: 'main', title: 'Demo', props: {} }
+const STATE_A: PanelState = {
+  pluginId: 'echo',
+  panelId: 'main',
+  title: 'Echo',
+  props: { a: 1 },
+  tabs: [{ pluginId: 'echo', panelId: 'main', title: 'Echo', props: { a: 1 } }],
+}
+const STATE_B: PanelState = {
+  pluginId: 'demo',
+  panelId: 'main',
+  title: 'Demo',
+  props: {},
+  tabs: [{ pluginId: 'demo', panelId: 'main', title: 'Demo', props: {} }],
+}
 
 describe('PanelSession', () => {
   it('首次打开计算布局并保存弹出前宠物位置', () => {

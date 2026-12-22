@@ -1,4 +1,7 @@
 import type { AvatarAction, AvatarManifest } from './avatar'
+import type { PluginScaffoldInput, PluginScaffoldResult, PluginTemplateInfo } from '@pet/plugin-sdk'
+
+export type { PluginScaffoldInput, PluginScaffoldResult, PluginTemplateInfo }
 
 export const PET_SIZE = 128
 export const BUBBLE_SIZE = { width: 200, height: 56 } as const
@@ -52,11 +55,16 @@ export interface MenuCommand {
   group?: string
 }
 
-export interface PanelState {
+export interface PanelTab {
   pluginId: string
   panelId: string
   title: string
   props: Record<string, unknown>
+}
+
+export interface PanelState extends PanelTab {
+  /** 当前面板窗口内所有标签页（含当前激活的） */
+  tabs: PanelTab[]
 }
 
 export interface ClipboardEntry {
@@ -131,7 +139,7 @@ export interface AvatarChangedEvent {
 export interface PanelAvatarApi {
   list(): Promise<AvatarInfo[]>
   active(): Promise<AvatarInfo | null>
-  activate(id: string): Promise<void>
+  activate(id: string, pluginId?: string): Promise<void>
   revealFolder(): Promise<void>
   onChanged(listener: (event: AvatarChangedEvent) => void): () => void
 }
@@ -154,6 +162,8 @@ export const IPC = {
   panelGetState: 'pet:panel-get-state',
   panelStateEvent: 'pet:panel-state-event',
   panelClose: 'pet:panel-close',
+  panelSelectTab: 'pet:panel-select-tab',
+  panelCloseTab: 'pet:panel-close-tab',
   panelDragStart: 'pet:panel-drag-start',
   panelDragEnd: 'pet:panel-drag-end',
   panelResizeStart: 'pet:panel-resize-start',
@@ -180,6 +190,9 @@ export const IPC = {
   panelPluginsReveal: 'pet:panel-plugins-reveal',
   panelPluginsErrors: 'pet:panel-plugins-errors',
   panelPluginsLogs: 'pet:panel-plugins-logs',
+  panelPluginsTemplates: 'pet:panel-plugins-templates',
+  panelPluginsScaffold: 'pet:panel-plugins-scaffold',
+  panelPluginsInstallFolder: 'pet:panel-plugins-install-folder',
   panelCommandsList: 'pet:panel-commands-list',
   panelCommandsRun: 'pet:panel-commands-run',
   panelReload: 'pet:panel-reload',
@@ -218,17 +231,20 @@ export interface PetHostApi {
 }
 
 export interface PanelPluginsApi {
-  list(): Promise<PluginInfo[]>
-  setEnabled(id: string, enabled: boolean): Promise<void>
-  reveal(id: string): Promise<void>
-  errors(): Promise<PluginErrorInfo[]>
-  logs(): Promise<string[]>
+  list(pluginId?: string): Promise<PluginInfo[]>
+  setEnabled(id: string, enabled: boolean, pluginId?: string): Promise<void>
+  reveal(id: string, pluginId?: string): Promise<void>
+  errors(pluginId?: string): Promise<PluginErrorInfo[]>
+  logs(pluginId?: string): Promise<string[]>
+  templates(pluginId?: string): Promise<PluginTemplateInfo[]>
+  scaffold(input: PluginScaffoldInput, pluginId?: string): Promise<PluginScaffoldResult>
+  installFromFolder(pluginId?: string): Promise<PluginScaffoldResult | null>
 }
 
 export interface PanelStorageApi {
-  get<T = unknown>(key: string): Promise<T | undefined>
-  set(key: string, value: unknown): Promise<void>
-  remove(key: string): Promise<void>
+  get<T = unknown>(key: string, pluginId?: string): Promise<T | undefined>
+  set(key: string, value: unknown, pluginId?: string): Promise<void>
+  remove(key: string, pluginId?: string): Promise<void>
 }
 
 export interface PanelHttpRequest {
@@ -260,6 +276,8 @@ export interface PetPanelApi {
   getPanelState(): Promise<PanelState | null>
   onPanelState(listener: (state: PanelState) => void): () => void
   closePanel(): void
+  selectTab(pluginId: string, panelId: string): void
+  closeTab(pluginId: string, panelId: string): void
   startDrag(): void
   endDrag(): void
   startResize(): void
@@ -274,9 +292,9 @@ export interface PetPanelApi {
   clearClipboardHistory(): Promise<void>
   onClipboardChange(listener: (entry: ClipboardEntry) => void): () => void
   storage: PanelStorageApi
-  httpRequest(request: PanelHttpRequest | string): Promise<PanelHttpResponse>
-  say(text: string): Promise<void>
-  sendToPlugin(action: string, payload?: unknown): Promise<unknown>
+  httpRequest(request: PanelHttpRequest | string, pluginId?: string): Promise<PanelHttpResponse>
+  say(text: string, pluginId?: string): Promise<void>
+  sendToPlugin(action: string, payload?: unknown, pluginId?: string): Promise<unknown>
   plugins: PanelPluginsApi
   avatar: PanelAvatarApi
   commands: PanelCommandsApi

@@ -236,6 +236,9 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
           reveal: async () => {},
           errors: async () => [],
           logs: async () => [],
+          templates: async () => [],
+          scaffold: async () => ({ id: '', dir: '' }),
+          installFromFolder: async () => null,
         },
       },
     })
@@ -528,6 +531,9 @@ function baseServices(hotkey: PluginServices['hotkey']): PluginServices {
       reveal: async () => {},
       errors: async () => [],
       logs: async () => [],
+      templates: async () => [],
+      scaffold: async () => ({ id: '', dir: '' }),
+      installFromFolder: async () => null,
     },
   }
 }

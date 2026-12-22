@@ -63,6 +63,9 @@ describe('内置插件全量加载', () => {
           reveal: async () => {},
           errors: async () => [],
           logs: async () => [],
+          templates: async () => [],
+          scaffold: async () => ({ id: '', dir: '' }),
+          installFromFolder: async () => null,
         },
         avatar: {
           list: async () => [],

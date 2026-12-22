@@ -25,6 +25,10 @@ extraResources:
     to: plugin-sdk
   - from: ../../packages/ui/src
     to: ui
+  - from: ../../templates
+    to: templates
+    filter:
+      - '**/*'
   - from: resources/tray-icon.ico
     to: tray-icon.ico
 

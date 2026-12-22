@@ -55,6 +55,9 @@ function baseServices(): PluginServices {
       reveal: async () => {},
       errors: async () => [],
       logs: async () => [],
+      templates: async () => [],
+      scaffold: async () => ({ id: '', dir: '' }),
+      installFromFolder: async () => null,
     },
   }
 }

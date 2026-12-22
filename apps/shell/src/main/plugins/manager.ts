@@ -10,17 +10,30 @@ import {
   type FSWatcher,
 } from 'node:fs'
 import { basename, isAbsolute, join, relative } from 'node:path'
-import type { CommandInfo } from '@pet/plugin-sdk'
+import type {
+  CommandInfo,
+  PluginScaffoldInput,
+  PluginScaffoldResult,
+  PluginTemplateInfo,
+} from '@pet/plugin-sdk'
 import type { ClipboardEntry, PluginErrorInfo, PluginInfo } from '../../shared/ipc'
 import { createPluginBus } from './bus'
 import { loadPlugins, type PluginHandlers, type PluginRoot, type PluginServices } from './loader'
 import { loadPluginDisabledList, savePluginDisabledList } from './pluginState'
 import { PluginRegistry } from './registry'
+import { installPluginFromDirectory, listPluginTemplates, scaffoldPlugin } from './scaffold'
 import type { PluginError } from './types'
 
 const LOG_LIMIT = 200
 const WATCH_DEBOUNCE_MS = 250
 const LOG_FILE_LIMIT_BYTES = 1024 * 1024
+
+export interface PluginScaffoldHost {
+  templatesRoot: string
+  userPluginsDir: string
+  /** 打开系统目录选择框；取消返回 null */
+  pickFolder(): Promise<string | null>
+}
 
 export interface PluginManagerOptions {
   roots: PluginRoot[]
@@ -33,6 +46,8 @@ export interface PluginManagerOptions {
   handlers: PluginHandlers
   services: Omit<PluginServices, 'plugins' | 'commands'>
   revealPlugin(dir: string): Promise<void>
+  /** 未提供时 scaffold / installFromFolder 会抛错 */
+  scaffold?: PluginScaffoldHost
   log?: (line: string) => void
   /** changedPluginIds 为 undefined 表示全量重载；否则只列本次变动的插件 id */
   onChanged?: (registry: PluginRegistry, changedPluginIds?: readonly string[]) => void
@@ -46,6 +61,13 @@ export interface PluginManager {
   errors(): Promise<PluginErrorInfo[]>
   logs(): Promise<string[]>
   reload(): Promise<void>
+  /** 立即重载指定插件目录（新建/安装后调用，不等 fs.watch 去抖） */
+  refreshPluginDir(dir: string, builtin: boolean): Promise<void>
+  templates(): PluginTemplateInfo[]
+  /** 按模板在用户插件目录新建插件并热加载 */
+  scaffold(input: PluginScaffoldInput): Promise<PluginScaffoldResult>
+  /** 选择本地文件夹安装为用户插件；取消返回 null */
+  installFromFolder(): Promise<PluginScaffoldResult | null>
   commandsList(): CommandInfo[]
   runCommand(id: string): Promise<void>
   recordError(error: PluginError): void
@@ -126,6 +148,9 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
       reveal: (id) => manager.reveal(id),
       errors: () => manager.errors(),
       logs: () => manager.logs(),
+      templates: () => Promise.resolve(manager.templates()),
+      scaffold: (input) => manager.scaffold(input),
+      installFromFolder: () => manager.installFromFolder(),
     },
     commands: {
       list: async () => manager.commandsList(),
@@ -278,6 +303,44 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
     },
     async reload() {
       return enqueue(() => reloadInternal())
+    },
+    async refreshPluginDir(dir, builtin) {
+      const root = rootForDir(dir, builtin)
+      if (root === undefined) {
+        await manager.reload()
+        return
+      }
+      await enqueue(() => reloadDir(root, basename(dir)))
+    },
+    templates() {
+      return listPluginTemplates()
+    },
+    async scaffold(input) {
+      const host = options.scaffold
+      if (host === undefined) throw new Error('宿主未提供插件模板目录')
+      const result = scaffoldPlugin({
+        templatesRoot: host.templatesRoot,
+        userPluginsDir: host.userPluginsDir,
+        input,
+        reservedIds: registry.plugins().map((plugin) => plugin.id),
+      })
+      log(`[plugins] 已创建插件 ${result.id}：${result.dir}`)
+      await manager.refreshPluginDir(result.dir, false)
+      return result
+    },
+    async installFromFolder() {
+      const host = options.scaffold
+      if (host === undefined) throw new Error('宿主未提供插件安装目录')
+      const sourceDir = await host.pickFolder()
+      if (sourceDir === null) return null
+      const result = installPluginFromDirectory({
+        sourceDir,
+        userPluginsDir: host.userPluginsDir,
+        reservedIds: registry.plugins().map((plugin) => plugin.id),
+      })
+      log(`[plugins] 已从 ${sourceDir} 安装插件 ${result.id}：${result.dir}`)
+      await manager.refreshPluginDir(result.dir, false)
+      return result
     },
     commandsList() {
       return registry.commandInfos()

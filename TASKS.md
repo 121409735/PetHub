@@ -3,7 +3,7 @@
 - 规格：[docs/specs/2026-12-17-pethub-首版规格.md](docs/specs/2026-12-17-pethub-首版规格.md)｜术语：[CONTEXT.md](CONTEXT.md)｜决策：[docs/adr/](docs/adr/)
 - 变更记录：[docs/CHANGELOG.md](docs/CHANGELOG.md)｜工单明细：[.scratch/pethub/tickets/](.scratch/pethub/tickets/)（完成记录与偏差写在各自工单内）
 - 状态记号：`TODO` / `DOING` / `DONE`
-- 当前快照（2026-12-22）：28 项 = **24 DONE / 1 DOING / 3 TODO**；M0–M2、M2.5 已收口；**019 首版验收未做，M4 出口未达成**（025 真实 Cubism 未验证、026 拖入安装待 020）；020/021 待做；最近修复批次已提交 `f4daf2f`。
+- 当前快照（2026-12-22）：28 项 = **24 DONE / 1 DOING / 3 TODO**；M0–M2、M2.5 已收口；**019 首版验收未做，M4 出口未达成**（025 真实 Cubism 未验证、026 拖入安装待 020）；020/021 待做；最近修复批次已提交 `f4daf2f`。看板外增量（未提交、待真机验收）：插件管理器添加插件入口 + http 模板、面板窗多标签页、http-sender JSON 美化与链式请求。
 
 ## 前沿规则
 

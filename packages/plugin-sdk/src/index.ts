@@ -72,12 +72,36 @@ export interface PluginInfo {
   error?: { stage: string; message: string }
 }
 
+export interface PluginTemplateInfo {
+  id: string
+  name: string
+  description: string
+}
+
+export interface PluginScaffoldInput {
+  id: string
+  name: string
+  icon?: string
+  /** 模板 id，缺省 basic；可用值见 plugins.templates() */
+  template?: string
+}
+
+export interface PluginScaffoldResult {
+  id: string
+  dir: string
+}
+
 export interface PluginsApi {
   list(): Promise<PluginInfo[]>
   setEnabled(id: string, enabled: boolean): Promise<void>
   reveal(id: string): Promise<void>
   errors(): Promise<PluginErrorInfo[]>
   logs(): Promise<string[]>
+  templates(): Promise<PluginTemplateInfo[]>
+  /** 按模板在用户插件目录新建插件并热加载 */
+  scaffold(input: PluginScaffoldInput): Promise<PluginScaffoldResult>
+  /** 选择本地文件夹安装为用户插件；取消返回 null */
+  installFromFolder(): Promise<PluginScaffoldResult | null>
 }
 
 export type AvatarAction =
