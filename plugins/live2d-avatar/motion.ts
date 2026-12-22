@@ -1,10 +1,8 @@
 export type MotionActions = Partial<Record<string, string>>
 
-export type MotionDecision =
-  | { type: 'switch'; group: string; loop: boolean }
-  | { type: 'keep' }
+export type MotionDecision = { type: 'switch'; group: string; loop: boolean } | { type: 'keep' }
 
-const LOOP_SEMANTICS: ReadonlySet<string> = new Set(['drag', 'work', 'lie'])
+const LOOP_SEMANTICS: ReadonlySet<string> = new Set(['drag', 'work', 'lie', 'walk'])
 
 function mappedGroup(actions: MotionActions, action: string): string | null {
   const group = actions[action]
@@ -29,10 +27,7 @@ export function resolveMotion(
   return { type: 'keep' }
 }
 
-export function resolveModelUrl(
-  resources: Record<string, string>,
-  baseUrl: string | null,
-): string {
+export function resolveModelUrl(resources: Record<string, string>, baseUrl: string | null): string {
   const model = resources.model
   if (typeof model !== 'string' || model.trim() === '') {
     throw new Error('Live2D 形象清单缺少 resources.model')

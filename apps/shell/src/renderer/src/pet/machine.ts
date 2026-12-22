@@ -1,6 +1,7 @@
 import type { AnimationName } from './atlas'
 
-export type PetPhase = 'idle' | 'smallAction' | 'pet' | 'annoyed' | 'dragging' | 'work' | 'lie'
+export type PetPhase =
+  'idle' | 'smallAction' | 'pet' | 'annoyed' | 'dragging' | 'walking' | 'work' | 'lie'
 
 export interface PetMachineState {
   phase: PetPhase
@@ -16,6 +17,7 @@ export type PetMachineEvent =
   | { type: 'dragEnd' }
   | { type: 'animationDone' }
   | { type: 'panelOpen' }
+  | { type: 'panelDocked' }
   | { type: 'lieDown' }
   | { type: 'panelClose' }
 
@@ -40,6 +42,8 @@ export function animationFor(state: PetMachineState): AnimationName {
       return 'annoyed'
     case 'dragging':
       return 'drag'
+    case 'walking':
+      return 'walk'
     case 'work':
       return 'work'
     case 'lie':
@@ -55,8 +59,12 @@ function panelTransitions(state: PetMachineState, event: PetMachineEvent): Trans
       state.phase === 'pet' ||
       state.phase === 'annoyed'
     ) {
-      return { state: { ...state, phase: 'work' }, accepted: true }
+      return { state: { ...state, phase: 'walking' }, accepted: true }
     }
+    return { state, accepted: false }
+  }
+  if (event.type === 'panelDocked') {
+    if (state.phase === 'walking') return { state: { ...state, phase: 'work' }, accepted: true }
     return { state, accepted: false }
   }
   if (event.type === 'lieDown') {
@@ -64,7 +72,7 @@ function panelTransitions(state: PetMachineState, event: PetMachineEvent): Trans
     return { state, accepted: false }
   }
   if (event.type === 'panelClose') {
-    if (state.phase === 'work' || state.phase === 'lie') {
+    if (state.phase === 'walking' || state.phase === 'work' || state.phase === 'lie') {
       return { state: { ...state, phase: 'idle' }, accepted: true }
     }
     return { state, accepted: false }
@@ -123,6 +131,8 @@ export function transition(state: PetMachineState, event: PetMachineEvent): Tran
       if (event.type === 'dragEnd') return { state: { ...state, phase: 'idle' }, accepted: true }
       return { state, accepted: false }
     }
+    case 'walking':
+      return { state, accepted: false }
     case 'work':
     case 'lie':
       return { state, accepted: false }

@@ -31,6 +31,7 @@ import {
   type Rect,
 } from './overlayLayout'
 import { clampPanelToWorkArea, dockPetUnderPanel } from './panelLayout'
+import { walkDurationMs, walkPositionAt } from './petWalk'
 import { PanelSession } from './panelSession'
 import { closePanelTab, openPanelTab, panelTabKey, selectPanelTab } from './panelTabs'
 import {
@@ -137,6 +138,9 @@ interface PetWindow {
   dragOffset: Point | null
   baseRect: Rectangle
   overlay: OverlayState | null
+  walkTimer: NodeJS.Timeout | null
+  /** 行走到达后的回调（面板吸附时用于通知渲染层切工作态） */
+  walkArrive: (() => void) | null
 }
 
 interface PanelWindow {
@@ -293,7 +297,7 @@ function requestIgnore(petWindow: PetWindow, ignore: boolean): void {
   scheduleFlush(petWindow)
 }
 
-function movePetTo(petWindow: PetWindow, position: Point): void {
+function applyPetPosition(petWindow: PetWindow, position: Point): void {
   if (position.x === petWindow.baseRect.x && position.y === petWindow.baseRect.y) return
   petWindow.baseRect = { ...petWindow.baseRect, x: position.x, y: position.y }
   if (!petWindow.win.isDestroyed()) {
@@ -304,6 +308,42 @@ function movePetTo(petWindow: PetWindow, position: Point): void {
       height: petWindow.baseRect.height,
     })
   }
+}
+
+function stopWalk(petWindow: PetWindow, arrive = false): void {
+  if (petWindow.walkTimer !== null) {
+    clearInterval(petWindow.walkTimer)
+    petWindow.walkTimer = null
+  }
+  const onArrive = petWindow.walkArrive
+  petWindow.walkArrive = null
+  if (arrive) onArrive?.()
+}
+
+function movePetTo(petWindow: PetWindow, position: Point): void {
+  stopWalk(petWindow)
+  applyPetPosition(petWindow, position)
+}
+
+function walkPetTo(petWindow: PetWindow, position: Point, onArrive: () => void): void {
+  stopWalk(petWindow)
+  const from: Point = { x: petWindow.baseRect.x, y: petWindow.baseRect.y }
+  const duration = walkDurationMs(from, position)
+  if (duration <= 0) {
+    onArrive()
+    return
+  }
+  petWindow.walkArrive = onArrive
+  const startedAt = Date.now()
+  petWindow.walkTimer = setInterval(() => {
+    if (pet !== petWindow || petWindow.win.isDestroyed()) {
+      stopWalk(petWindow)
+      return
+    }
+    const progress = Math.min(1, (Date.now() - startedAt) / duration)
+    applyPetPosition(petWindow, walkPositionAt(from, position, progress))
+    if (progress >= 1) stopWalk(petWindow, true)
+  }, DRAG_POLL_MS)
 }
 
 function stopDrag(petWindow: PetWindow): void {
@@ -355,6 +395,8 @@ function createWindow(): void {
     dragOffset: null,
     baseRect,
     overlay: null,
+    walkTimer: null,
+    walkArrive: null,
   }
   pet = petWindow
   applyPassThrough(petWindow, true)
@@ -370,6 +412,7 @@ function createWindow(): void {
   win.on('closed', () => {
     if (petWindow.flushTimer !== null) clearTimeout(petWindow.flushTimer)
     stopDrag(petWindow)
+    stopWalk(petWindow)
     if (pet === petWindow) {
       pet = null
       closePluginPanel({ restorePet: false })
@@ -506,7 +549,9 @@ function syncPanelRect(rect: Rect): void {
     workAreaForPoint({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }),
   )
   panelSession.setPetRect(docked)
+  const wasWalking = pet.walkArrive !== null
   movePetTo(pet, { x: docked.x, y: docked.y })
+  if (wasWalking) sendPanelDocked()
 }
 
 function applyPanelResize(owned: PanelWindow, rect: Rect): void {
@@ -529,6 +574,11 @@ function applyPanelResize(owned: PanelWindow, rect: Rect): void {
 function sendPanelOpenState(open: boolean): void {
   if (pet === null || pet.win.isDestroyed()) return
   pet.win.webContents.send(IPC.panelState, { open } satisfies PetPanelState)
+}
+
+function sendPanelDocked(): void {
+  if (pet === null || pet.win.isDestroyed()) return
+  pet.win.webContents.send(IPC.panelDocked)
 }
 
 function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): void {
@@ -566,12 +616,12 @@ function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): voi
     panelSession.close()
   }
 
+  stopDrag(pet)
   const initial = openPanelTab(null, incoming)
   const state = initial.state
   const result = panelSession.open(state, pet.baseRect, workAreaForPoint(petCenter(pet)), size)
-  if (result.kind === 'opened') {
-    movePetTo(pet, { x: result.layout.pet.x, y: result.layout.pet.y })
-  }
+  const dockTarget: Point | null =
+    result.kind === 'opened' ? { x: result.layout.pet.x, y: result.layout.pet.y } : null
 
   const win = createPanelBrowserWindow(result.session.panelRect)
   const owned: PanelWindow = {
@@ -601,10 +651,14 @@ function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): voi
 
   sendPanelOpenState(true)
   pluginManager?.emitPanelEvent(pluginId, 'panelOpen', incoming.panelId)
+  if (dockTarget !== null) {
+    walkPetTo(pet, dockTarget, sendPanelDocked)
+  }
 }
 
 function closePluginPanel(options: { restorePet: boolean }): Rectangle | null {
   const closed = panelSession.close()
+  if (pet !== null) stopWalk(pet)
   const owned = panelWindow
   panelWindow = null
   if (owned !== null) {
@@ -807,6 +861,8 @@ function applyPetSize(petWindow: PetWindow, state: AvatarState): void {
   const size = state.active?.sizeHint ?? fallbackPetSize()
   const { width, height } = petWindow.baseRect
   if (size.width === width && size.height === height) return
+  const wasWalking = petWindow.walkArrive !== null
+  stopWalk(petWindow)
 
   const session = panelSession.current
   if (session !== null) {
@@ -840,6 +896,7 @@ function applyPetSize(petWindow: PetWindow, state: AvatarState): void {
   } else if (!petWindow.win.isDestroyed()) {
     petWindow.win.setBounds(petWindow.baseRect)
   }
+  if (wasWalking) sendPanelDocked()
 }
 
 function broadcastAvatarChanged(): void {
@@ -900,7 +957,7 @@ ipcMain.on(IPC.dragEnd, (event) => {
 
 ipcMain.on(IPC.openBubble, (event) => {
   const petWindow = currentPetWindow(event)
-  if (!petWindow || petWindow.overlay !== null) return
+  if (!petWindow || petWindow.overlay !== null || petWindow.walkTimer !== null) return
   openOverlay(petWindow, {
     kind: 'bubble',
     layout: layoutBubble(petWindow.baseRect, BUBBLE_SIZE, workAreaForPoint(petCenter(petWindow))),
@@ -916,7 +973,14 @@ ipcMain.on(IPC.closeBubble, (event) => {
 
 ipcMain.on(IPC.openMenu, (event) => {
   const petWindow = currentPetWindow(event)
-  if (!petWindow || petWindow.overlay !== null || petWindow.dragTimer !== null) return
+  if (
+    !petWindow ||
+    petWindow.overlay !== null ||
+    petWindow.dragTimer !== null ||
+    petWindow.walkTimer !== null
+  ) {
+    return
+  }
   const menuSize = contextMenuSize(pluginRegistry.menuCommands().length)
   openOverlay(petWindow, {
     kind: 'menu',

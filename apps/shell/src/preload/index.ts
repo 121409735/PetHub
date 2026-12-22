@@ -42,6 +42,7 @@ const api: PetHostApi = {
   runCommand: (commandId: string) => ipcRenderer.send(IPC.runCommand, commandId),
   onCommands: (listener) => subscribe(IPC.commands, listener),
   onPanelState: (listener) => subscribe<PetPanelState>(IPC.panelState, listener),
+  onPanelDocked: (listener) => subscribe<void>(IPC.panelDocked, () => listener()),
   onSay: (listener) => subscribe<string>(IPC.say, listener),
   onEmote: (listener) => subscribe<AvatarAction | null>(IPC.emote, listener),
   getEmote: () => ipcRenderer.invoke(IPC.emoteGet) as Promise<AvatarAction | null>,

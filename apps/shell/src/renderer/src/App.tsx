@@ -111,9 +111,9 @@ export function App() {
       runtime?.setAction(actionFor())
     })
 
-    const dispatch = (event: PetMachineEvent): void => {
+    const dispatch = (event: PetMachineEvent): boolean => {
       const result = transition(machine, event)
-      if (!result.accepted) return
+      if (!result.accepted) return false
       const before = animationFor(machine)
       machine = result.state
       const after = animationFor(machine)
@@ -123,8 +123,11 @@ export function App() {
         (event.type === 'annoyedStrike' && after === 'annoyed')
       if (restart) {
         const next: AvatarAction = after === 'smallAction' ? (activeKind ?? 'idle') : after
-        runtime?.setAction(next, { dropBounce: event.type === 'dragEnd' })
+        runtime?.setAction(next, {
+          dropBounce: event.type === 'dragEnd' || event.type === 'panelClose',
+        })
       }
+      return true
     }
 
     runtime = createAvatarRuntime({
@@ -146,9 +149,17 @@ export function App() {
       if (!unmounted) runtime?.apply(state)
     })
 
-    const busy = (): boolean => machine.phase === 'work' || machine.phase === 'lie'
+    const busy = (): boolean =>
+      machine.phase === 'walking' || machine.phase === 'work' || machine.phase === 'lie'
 
     let lieTimer: number | null = null
+    const scheduleLieDown = (): void => {
+      if (lieTimer !== null) window.clearTimeout(lieTimer)
+      lieTimer = window.setTimeout(() => {
+        lieTimer = null
+        dispatch({ type: 'lieDown' })
+      }, WORK_TO_LIE_MS)
+    }
     const unsubscribePanel = host.onPanelState(({ open }) => {
       if (lieTimer !== null) {
         window.clearTimeout(lieTimer)
@@ -156,13 +167,12 @@ export function App() {
       }
       if (open) {
         dispatch({ type: 'panelOpen' })
-        lieTimer = window.setTimeout(() => {
-          lieTimer = null
-          dispatch({ type: 'lieDown' })
-        }, WORK_TO_LIE_MS)
       } else {
         dispatch({ type: 'panelClose' })
       }
+    })
+    const unsubscribeDocked = host.onPanelDocked(() => {
+      if (dispatch({ type: 'panelDocked' })) scheduleLieDown()
     })
 
     const triggerClick = (): void => {
@@ -256,6 +266,7 @@ export function App() {
     const onContextMenu = (event: MouseEvent): void => {
       event.preventDefault()
       if (menuOpen()) return
+      if (machine.phase === 'walking') return
       if (!hitTest(event.clientX, event.clientY)) return
       if (overlay !== null && overlay.kind === 'bubble') {
         if (bubbleTimer !== null) {
@@ -313,6 +324,7 @@ export function App() {
       runtime = null
       unsubscribe()
       unsubscribePanel()
+      unsubscribeDocked()
       unsubscribeSay()
       unsubscribeEmote()
       if (lieTimer !== null) window.clearTimeout(lieTimer)

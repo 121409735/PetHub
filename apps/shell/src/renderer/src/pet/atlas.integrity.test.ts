@@ -23,4 +23,14 @@ describe('内置图集完整性校验', () => {
     expect(atlasJson.animations.walk).toMatchObject({ loop: true, frames: [1, 2] })
     expect(avatarJson.actions).toMatchObject({ walk: 'walk' })
   })
+
+  it('图集动画与清单映射一一对应，没有闲置动画', () => {
+    const mapped = new Set<string>(Object.values(avatarJson.actions))
+    for (const name of Object.keys(atlasJson.animations)) {
+      expect(mapped.has(name)).toBe(true)
+    }
+    for (const target of mapped) {
+      expect(Object.keys(atlasJson.animations)).toContain(target)
+    }
+  })
 })

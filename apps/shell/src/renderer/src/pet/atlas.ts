@@ -1,5 +1,5 @@
 export type AnimationName =
-  'idle' | 'sleepy' | 'smallAction' | 'pet' | 'annoyed' | 'drag' | 'work' | 'lie'
+  'idle' | 'sleepy' | 'smallAction' | 'pet' | 'annoyed' | 'drag' | 'walk' | 'work' | 'lie'
 
 export interface AtlasMeta {
   image: string

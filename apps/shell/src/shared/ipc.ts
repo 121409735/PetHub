@@ -159,6 +159,7 @@ export const IPC = {
   runCommand: 'pet:run-command',
   commands: 'pet:commands',
   panelState: 'pet:panel-state',
+  panelDocked: 'pet:panel-docked',
   panelGetState: 'pet:panel-get-state',
   panelStateEvent: 'pet:panel-state-event',
   panelClose: 'pet:panel-close',
@@ -221,6 +222,8 @@ export interface PetHostApi {
   runCommand(commandId: string): void
   onCommands(listener: (commands: MenuCommand[]) => void): () => void
   onPanelState(listener: (state: PetPanelState) => void): () => void
+  /** 宠物走到面板顶边并完成吸附（行走阶段结束） */
+  onPanelDocked(listener: () => void): () => void
   onSay(listener: (message: string) => void): () => void
   onEmote(listener: (action: AvatarAction | null) => void): () => void
   getEmote(): Promise<AvatarAction | null>
