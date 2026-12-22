@@ -83,11 +83,12 @@ function loadScriptProvider(
   })
 }
 
-function resolveProvider(state: AvatarState): Promise<AvatarProviderV0> {
+export function resolveProvider(state: AvatarState): Promise<AvatarProviderV0> {
   const active = state.active
   const manifest = state.manifest
   if (active === null || manifest === null) return Promise.reject(new Error('形象状态不完整'))
-  if (active.source === 'builtin' && manifest.renderer === BUILTIN_RENDERER) {
+  // 图集渲染器内置在宿主里：内置包用打包资源，用户皮肤包由 provider 按 baseUrl 加载
+  if (manifest.renderer === BUILTIN_RENDERER) {
     return Promise.resolve(builtinAtlasProvider)
   }
   if (state.scriptUrl === null) {

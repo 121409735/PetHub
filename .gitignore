@@ -8,3 +8,5 @@ coverage/
 .DS_Store
 output/
 release/
+
+.scratch/pethub/shots/

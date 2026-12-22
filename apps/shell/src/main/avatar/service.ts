@@ -8,12 +8,7 @@ import {
 } from '../../shared/avatar'
 import type { AvatarInfo, AvatarState } from '../../shared/ipc'
 import { importIncomingZips } from './import'
-import {
-  builtinAvatarPack,
-  resolvePackFile,
-  scanUserPacks,
-  type AvatarPack,
-} from './packs'
+import { builtinAvatarPack, resolvePackFile, scanUserPacks, type AvatarPack } from './packs'
 import { loadAvatarState, saveAvatarState, type AvatarStoreState } from './state'
 
 const WATCH_DEBOUNCE_MS = 300
@@ -58,9 +53,9 @@ export function createAvatarService(options: AvatarServiceOptions): AvatarServic
   let debounceTimer: NodeJS.Timeout | null = null
   let disposed = false
 
-  const rendererAvailable = (renderer: string, source: AvatarPack['source']): boolean => {
-    // 内置 atlas 适配器只认内置图集形象，用户包必须由插件提供渲染
-    if (renderer === BUILTIN_RENDERER) return source === 'builtin'
+  const rendererAvailable = (renderer: string): boolean => {
+    // 内置 atlas 渲染器同时服务内置图集与用户图集皮肤包（用户包资源经 baseUrl 加载）
+    if (renderer === BUILTIN_RENDERER) return true
     const entry = options.renderers().get(renderer)
     return entry !== undefined && entry.hasBundle
   }
@@ -97,7 +92,7 @@ export function createAvatarService(options: AvatarServiceOptions): AvatarServic
       }
     }
     const manifest = pack.manifest
-    const available = rendererAvailable(manifest.renderer, pack.source)
+    const available = rendererAvailable(manifest.renderer)
     const entry = options.renderers().get(manifest.renderer)
     const rendererError = available
       ? undefined
@@ -152,7 +147,7 @@ export function createAvatarService(options: AvatarServiceOptions): AvatarServic
       )
       return builtin
     }
-    if (!rendererAvailable(candidate.manifest.renderer, candidate.source)) {
+    if (!rendererAvailable(candidate.manifest.renderer)) {
       fallbackToBuiltin(
         candidate.id,
         `形象「${candidate.id}」缺少渲染插件：${candidate.manifest.renderer}`,
@@ -211,7 +206,7 @@ export function createAvatarService(options: AvatarServiceOptions): AvatarServic
       if (pack.manifest === null) {
         throw new Error(`形象「${id}」不可用：${pack.error?.message ?? '形象清单无效'}`)
       }
-      if (!rendererAvailable(pack.manifest.renderer, pack.source)) {
+      if (!rendererAvailable(pack.manifest.renderer)) {
         throw new Error(`形象「${id}」缺少渲染插件：${pack.manifest.renderer}`)
       }
       if (store.activeId === id) return

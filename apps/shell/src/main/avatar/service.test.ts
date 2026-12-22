@@ -42,9 +42,7 @@ function live2dRenderers(): Map<string, AvatarRendererInfo> {
   return new Map([['live2d', { pluginId: 'live2d-avatar', hasBundle: true }]])
 }
 
-function makeService(
-  renderers: Map<string, AvatarRendererInfo> = live2dRenderers(),
-) {
+function makeService(renderers: Map<string, AvatarRendererInfo> = live2dRenderers()) {
   const root = makeTempDir()
   const errors: AvatarServiceError[] = []
   const notices: string[] = []
@@ -79,7 +77,11 @@ describe('avatar 服务', () => {
 
   it('激活用户包后 state 带 manifest 与 baseUrl', () => {
     const { service, avatarsDir, changed } = makeService()
-    writePack(avatarsDir, 'misaki', manifest('misaki', { renderer: 'live2d', preview: 'preview.png' }))
+    writePack(
+      avatarsDir,
+      'misaki',
+      manifest('misaki', { renderer: 'live2d', preview: 'preview.png' }),
+    )
     service.refresh()
     const before = changed()
     service.activate('misaki', 'test')
@@ -98,11 +100,37 @@ describe('avatar 服务', () => {
     mkdirSync(bad, { recursive: true })
     writeFileSync(join(bad, 'avatar.json'), '{oops', 'utf8')
     writePack(avatarsDir, 'l2d', manifest('l2d', { renderer: 'live2d' }))
-    writePack(avatarsDir, 'atlas-pack', manifest('atlas-pack'))
     service.refresh()
     expect(() => service.activate('bad', 'test')).toThrow('不可用')
     expect(() => service.activate('l2d', 'test')).toThrow('缺少渲染插件：live2d')
-    expect(() => service.activate('atlas-pack', 'test')).toThrow('缺少渲染插件：atlas')
+  })
+
+  it('用户图集皮肤包无需渲染插件即可用并带 baseUrl', () => {
+    const { service, avatarsDir } = makeService(new Map())
+    writePack(
+      avatarsDir,
+      'pro-office',
+      manifest('pro-office', {
+        name: '职场 · 商务',
+        preview: 'preview.png',
+        resources: { atlas: 'pet-atlas.json', image: 'pet-sheet.png' },
+      }),
+    )
+    const packDir = join(avatarsDir, 'pro-office')
+    writeFileSync(join(packDir, 'pet-atlas.json'), '{}', 'utf8')
+    writeFileSync(join(packDir, 'pet-sheet.png'), 'x', 'utf8')
+    writeFileSync(join(packDir, 'preview.png'), 'x', 'utf8')
+    service.refresh()
+    const info = service.list().find((item) => item.id === 'pro-office')
+    expect(info?.available).toBe(true)
+    expect(info?.error).toBeUndefined()
+    expect(info?.renderer).toBe('atlas')
+    expect(info?.thumbnail).toBe('pethub-avatar://packs/user/pro-office/preview.png')
+    service.activate('pro-office', 'test')
+    const state = service.state()
+    expect(state.active?.id).toBe('pro-office')
+    expect(state.scriptUrl).toBeNull()
+    expect(state.baseUrl).toBe('pethub-avatar://packs/user/pro-office/')
   })
 
   it('有渲染插件与 bundle 时 live2d 可用并给出 scriptUrl', () => {

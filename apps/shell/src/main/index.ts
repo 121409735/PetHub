@@ -1393,17 +1393,20 @@ function registerPanelProtocol(): void {
 }
 
 function registerAvatarProtocol(): void {
-  protocol.handle(AVATAR_SCHEME, (request) => {
+  // 图集皮肤包的 pet-atlas.json 由渲染进程 fetch 读取，需要放行跨源读取
+  const corsHeaders = { 'Access-Control-Allow-Origin': '*' }
+  const notFound = (): Response => new Response('Not Found', { status: 404, headers: corsHeaders })
+  protocol.handle(AVATAR_SCHEME, async (request) => {
     let url: URL
     try {
       url = new URL(request.url)
     } catch {
-      return new Response('Not Found', { status: 404 })
+      return notFound()
     }
-    if (url.hostname !== 'packs') return new Response('Not Found', { status: 404 })
+    if (url.hostname !== 'packs') return notFound()
     const parts = url.pathname.split('/').filter(Boolean)
     if (parts.length < 3 || parts[0] !== 'user') {
-      return new Response('Not Found', { status: 404 })
+      return notFound()
     }
     let id: string
     let rel: string
@@ -1414,12 +1417,15 @@ function registerAvatarProtocol(): void {
         .map((part) => decodeURIComponent(part))
         .join('/')
     } catch {
-      return new Response('Not Found', { status: 404 })
+      return notFound()
     }
-    if (!PLUGIN_ID_PATTERN.test(id)) return new Response('Not Found', { status: 404 })
+    if (!PLUGIN_ID_PATTERN.test(id)) return notFound()
     const target = avatarService.resolveUserAsset(id, rel)
-    if (target === null) return new Response('Not Found', { status: 404 })
-    return net.fetch(pathToFileURL(target).toString())
+    if (target === null) return notFound()
+    const fileResponse = await net.fetch(pathToFileURL(target).toString())
+    const headers = new Headers(fileResponse.headers)
+    headers.set('Access-Control-Allow-Origin', '*')
+    return new Response(fileResponse.body, { status: fileResponse.status, headers })
   })
 }
 
