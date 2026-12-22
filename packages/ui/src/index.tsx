@@ -1,4 +1,11 @@
-import type { ButtonHTMLAttributes, CSSProperties, ReactNode, TextareaHTMLAttributes } from 'react'
+import type {
+  ButtonHTMLAttributes,
+  CSSProperties,
+  InputHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+} from 'react'
 
 const GLYPHS: Record<string, readonly string[]> = {
   '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
@@ -147,6 +154,151 @@ export function Textarea({ label, hint, className, ...rest }: TextareaProps) {
       {area}
       {hint !== undefined && <span className="petui-field__hint">{hint}</span>}
     </label>
+  )
+}
+
+export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+  label?: string
+  hint?: string
+}
+
+export function Input({ label, hint, className, ...rest }: InputProps) {
+  const input = (
+    <input
+      className={className === undefined ? 'petui-input' : `petui-input ${className}`}
+      {...rest}
+    />
+  )
+  if (label === undefined && hint === undefined) return input
+  return (
+    <label className="petui-field">
+      {label !== undefined && <span className="petui-field__label">{label}</span>}
+      {input}
+      {hint !== undefined && <span className="petui-field__hint">{hint}</span>}
+    </label>
+  )
+}
+
+export interface SelectOption {
+  value: string
+  label: string
+}
+
+export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
+  label?: string
+  hint?: string
+  options: readonly SelectOption[]
+}
+
+export function Select({ label, hint, options, className, ...rest }: SelectProps) {
+  const select = (
+    <select
+      className={className === undefined ? 'petui-select' : `petui-select ${className}`}
+      {...rest}
+    >
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  )
+  if (label === undefined && hint === undefined) return select
+  return (
+    <label className="petui-field">
+      {label !== undefined && <span className="petui-field__label">{label}</span>}
+      {select}
+      {hint !== undefined && <span className="petui-field__hint">{hint}</span>}
+    </label>
+  )
+}
+
+export interface SwitchProps {
+  checked: boolean
+  onChange(checked: boolean): void
+  label?: string
+  disabled?: boolean
+}
+
+export function Switch({ checked, onChange, label, disabled = false }: SwitchProps) {
+  return (
+    <label className={disabled ? 'petui-switch petui-switch--disabled' : 'petui-switch'}>
+      <input
+        type="checkbox"
+        role="switch"
+        className="petui-switch__input"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span className="petui-switch__track" aria-hidden="true">
+        <span className="petui-switch__thumb" />
+      </span>
+      {label !== undefined && <span className="petui-switch__label">{label}</span>}
+    </label>
+  )
+}
+
+export interface TabItem {
+  id: string
+  label: string
+}
+
+export interface TabsProps {
+  tabs: readonly TabItem[]
+  active: string
+  onChange(id: string): void
+}
+
+export function Tabs({ tabs, active, onChange }: TabsProps) {
+  return (
+    <div className="petui-tabs" role="tablist">
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={tab.id === active}
+          className={
+            tab.id === active ? 'petui-tabs__tab petui-tabs__tab--active' : 'petui-tabs__tab'
+          }
+          onClick={() => onChange(tab.id)}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export interface ProgressProps {
+  value: number
+  max?: number
+  label?: string
+}
+
+export function Progress({ value, max = 100, label }: ProgressProps) {
+  const safeMax = max > 0 ? max : 100
+  const clamped = Math.min(Math.max(value, 0), safeMax)
+  const percent = Math.round((clamped / safeMax) * 100)
+  return (
+    <div className="petui-progress-wrap">
+      <div
+        className="petui-progress"
+        role="progressbar"
+        aria-valuenow={clamped}
+        aria-valuemin={0}
+        aria-valuemax={safeMax}
+        aria-label={label}
+      >
+        <div className="petui-progress__bar" style={{ width: `${percent}%` }} />
+      </div>
+      {label !== undefined && (
+        <span className="petui-progress__label">
+          {label} {percent}%
+        </span>
+      )}
+    </div>
   )
 }
 

@@ -1,5 +1,5 @@
 import { mkdirSync, watch, type FSWatcher } from 'node:fs'
-import type { PluginErrorInfo, PluginInfo } from '../../shared/ipc'
+import type { ClipboardEntry, PluginErrorInfo, PluginInfo } from '../../shared/ipc'
 import { loadPlugins, type PluginHandlers, type PluginRoot, type PluginServices } from './loader'
 import { loadPluginDisabledList, savePluginDisabledList } from './pluginState'
 import { PluginRegistry } from './registry'
@@ -31,6 +31,7 @@ export interface PluginManager {
   reload(): Promise<void>
   recordError(error: PluginError): void
   emitPanelEvent(pluginId: string, type: 'panelOpen' | 'panelClose', panelId: string): void
+  emitClipboardEntry(entry: ClipboardEntry): void
   startWatching(): void
   dispose(): Promise<void>
 }
@@ -132,6 +133,9 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
     },
     emitPanelEvent(pluginId, type, panelId) {
       registry.emitEvent(pluginId, { type, pluginId, panelId })
+    },
+    emitClipboardEntry(entry) {
+      registry.emitClipboardEntry(entry)
     },
     startWatching() {
       const roots = options.roots

@@ -1,6 +1,18 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { Button, CustomArea, Panel, PixelText, Textarea, Toast } from './index'
+import {
+  Button,
+  CustomArea,
+  Input,
+  Panel,
+  PixelText,
+  Progress,
+  Select,
+  Switch,
+  Tabs,
+  Textarea,
+  Toast,
+} from './index'
 
 describe('@pet/ui 组件', () => {
   it('Button 输出变体/尺寸类名并透传禁用状态', () => {
@@ -65,5 +77,75 @@ describe('@pet/ui 组件', () => {
     const html = renderToStaticMarkup(<Toast message="已复制" />)
     expect(html).toContain('role="status"')
     expect(html).toContain('已复制')
+  })
+
+  it('Input 支持 label/hint 包裹与裸输入两种形态', () => {
+    const wrapped = renderToStaticMarkup(<Input label="地址" hint="https" placeholder="url" />)
+    expect(wrapped).toContain('petui-field__label')
+    expect(wrapped).toContain('petui-input')
+    expect(wrapped).toContain('placeholder="url"')
+
+    const bare = renderToStaticMarkup(<Input aria-label="超时" value="1000" readOnly />)
+    expect(bare).toContain('petui-input')
+    expect(bare).not.toContain('petui-field')
+    expect(bare).toContain('readOnly')
+  })
+
+  it('Select 渲染 options 并透传选中值', () => {
+    const html = renderToStaticMarkup(
+      <Select
+        label="方法"
+        value="POST"
+        options={[
+          { value: 'GET', label: 'GET' },
+          { value: 'POST', label: 'POST' },
+        ]}
+        onChange={() => {}}
+      />,
+    )
+    expect(html).toContain('petui-select')
+    expect(html.match(/<option/g)?.length).toBe(2)
+    expect(html).toContain('value="POST"')
+    expect(html).toContain('petui-field__label')
+  })
+
+  it('Switch 输出 role=switch 与选中/禁用态', () => {
+    const on = renderToStaticMarkup(<Switch checked onChange={() => {}} label="记住填写" />)
+    expect(on).toContain('role="switch"')
+    expect(on).toContain('checked=""')
+    expect(on).toContain('petui-switch__track')
+    expect(on).toContain('记住填写')
+
+    const off = renderToStaticMarkup(<Switch checked={false} disabled onChange={() => {}} />)
+    expect(off).toContain('petui-switch--disabled')
+    expect(off).not.toContain('checked=')
+  })
+
+  it('Tabs 标记激活项并渲染全部标签', () => {
+    const html = renderToStaticMarkup(
+      <Tabs
+        active="body"
+        onChange={() => {}}
+        tabs={[
+          { id: 'headers', label: 'Headers' },
+          { id: 'body', label: 'Body' },
+        ]}
+      />,
+    )
+    expect(html).toContain('role="tablist"')
+    expect(html).toContain('petui-tabs__tab--active')
+    expect(html.match(/aria-selected="true"/g)?.length).toBe(1)
+    expect(html).toContain('Headers')
+  })
+
+  it('Progress 百分比夹紧并输出 aria 值', () => {
+    const html = renderToStaticMarkup(<Progress value={250} max={100} label="等待响应" />)
+    expect(html).toContain('role="progressbar"')
+    expect(html).toContain('aria-valuenow="100"')
+    expect(html).toContain('width:100%')
+    expect(html).toContain('等待响应 100%')
+
+    const neg = renderToStaticMarkup(<Progress value={-5} />)
+    expect(neg).toContain('width:0%')
   })
 })

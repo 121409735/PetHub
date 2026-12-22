@@ -1,0 +1,7 @@
+{
+  "id": "clipboard-history",
+  "name": "剪贴板历史",
+  "version": "0.1.0",
+  "icon": "clipboard",
+  "permissions": []
+}

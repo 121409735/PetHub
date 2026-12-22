@@ -187,7 +187,24 @@ describe('createHttpService 请求与响应', () => {
     })
     await expect(
       failing.request('demo', ['https://api.example.com'], 'https://api.example.com/a'),
-    ).rejects.toThrow('请求失败：ECONNREFUSED')
+    ).rejects.toThrow('请求失败（https://api.example.com）：连接被拒绝（ECONNREFUSED）')
+
+    const dnsFailing = serviceWith(async () => {
+      const cause = Object.assign(new Error('getaddrinfo ENOTFOUND no-such-host.test'), {
+        code: 'ENOTFOUND',
+      })
+      throw new TypeError('fetch failed', { cause })
+    })
+    await expect(
+      dnsFailing.request('demo', ['https://api.example.com'], 'https://api.example.com/a'),
+    ).rejects.toThrow('请求失败（https://api.example.com）：域名解析失败（ENOTFOUND）')
+
+    const chromiumNetFailing = serviceWith(async () => {
+      throw new TypeError('Failed to fetch: net::ERR_CERT_AUTHORITY_INVALID')
+    })
+    await expect(
+      chromiumNetFailing.request('demo', ['https://api.example.com'], 'https://api.example.com/a'),
+    ).rejects.toThrow('证书校验失败（ERR_CERT_）')
 
     const timeoutError = () => {
       const err = new Error('aborted')

@@ -3,7 +3,7 @@ import { cp, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { loadPlugins } from './loader'
+import { loadPlugins, type PluginServices } from './loader'
 import type { PluginError } from './types'
 
 const FIXTURES_ROOT = join(process.cwd(), 'apps', 'shell', 'tests', 'fixtures', 'plugins')
@@ -23,6 +23,14 @@ const LIFECYCLE_FIXTURES_ROOT = join(
   'tests',
   'fixtures',
   'plugins-lifecycle',
+)
+const HOTKEY_FIXTURES_ROOT = join(
+  process.cwd(),
+  'apps',
+  'shell',
+  'tests',
+  'fixtures',
+  'plugins-hotkey',
 )
 const SDK_ENTRY = join(process.cwd(), 'packages', 'plugin-sdk', 'src', 'index.ts')
 const UI_ENTRY = join(process.cwd(), 'packages', 'ui', 'src', 'index.tsx')
@@ -120,6 +128,7 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
         openPanel: (pluginId, request) => opened.push({ pluginId, request }),
         toast: (pluginId, message) => toasted.push({ pluginId, message }),
         say: () => {},
+        reportError: () => {},
       },
     })
 
@@ -161,6 +170,7 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
         openPanel: () => {},
         toast: (pluginId, message) => toasted.push({ pluginId, message }),
         say: () => {},
+        reportError: () => {},
       },
       services: {
         http: {
@@ -188,6 +198,12 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
         clipboard: {
           writeText: async () => {},
           readText: async () => '',
+          history: async () => [],
+          remove: async () => {},
+          clear: async () => {},
+        },
+        hotkey: {
+          register: () => () => {},
         },
         avatar: {
           list: async () => [],
@@ -233,7 +249,12 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
       sdkEntry: SDK_ENTRY,
       uiEntry: UI_ENTRY,
       log: () => {},
-      handlers: { openPanel: () => {}, toast: () => {}, say: () => {} },
+      handlers: {
+        openPanel: () => {},
+        toast: () => {},
+        say: () => {},
+        reportError: () => {},
+      },
     })
     expect(registry.errors).toEqual([])
     await expect(async () => {
@@ -289,6 +310,7 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
         openPanel: () => {},
         toast: () => {},
         say: (pluginId, message) => said.push({ pluginId, message }),
+        reportError: () => {},
       },
     })
 
@@ -312,4 +334,128 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
     expect(probe.events).toHaveLength(1)
     expect(registry.menuCommands()).toEqual([])
   })
+
+  it('绑定 pet.hotkey 与 pet.clipboard.onChange，卸载时注销快捷键并停止分发', async () => {
+    const registered: Array<{
+      pluginId: string
+      accelerator: string
+      handler: () => void
+      disposed: boolean
+    }> = []
+    const services = baseServices({
+      register: (pluginId, accelerator, handler) => {
+        const record = { pluginId, accelerator, handler, disposed: false }
+        registered.push(record)
+        return () => {
+          record.disposed = true
+        }
+      },
+    })
+    const registry = await loadPlugins({
+      roots: [HOTKEY_FIXTURES_ROOT],
+      buildDir,
+      sdkEntry: SDK_ENTRY,
+      uiEntry: UI_ENTRY,
+      log: () => {},
+      services,
+    })
+
+    expect(registry.errors).toEqual([])
+    expect(registered).toHaveLength(1)
+    expect(registered[0]).toMatchObject({
+      pluginId: 'hotkey-demo',
+      accelerator: 'CommandOrControl+Shift+V',
+      disposed: false,
+    })
+
+    registered[0].handler()
+    const probe = hotkeyProbe()
+    expect(probe.events).toEqual(['hotkey'])
+
+    registry.emitClipboardEntry({ id: 'e1', text: '第一条', at: 1 })
+    expect(probe.clipboard).toEqual(['第一条'])
+
+    await registry.dispose()
+    expect(registered[0].disposed).toBe(true)
+    registry.emitClipboardEntry({ id: 'e2', text: '卸载后', at: 2 })
+    expect(probe.clipboard).toEqual(['第一条'])
+  })
+
+  it('pet.hotkey 冲突时经 reportError 报到插件管理器，插件本身仍可用', async () => {
+    const reported: Array<{ pluginId: string; message: string }> = []
+    const services = baseServices({
+      register: () => {
+        throw new Error('快捷键「CommandOrControl+Shift+V」注册失败，可能已被其他软件占用')
+      },
+    })
+    const registry = await loadPlugins({
+      roots: [HOTKEY_FIXTURES_ROOT],
+      buildDir,
+      sdkEntry: SDK_ENTRY,
+      uiEntry: UI_ENTRY,
+      log: () => {},
+      handlers: {
+        openPanel: () => {},
+        toast: () => {},
+        say: () => {},
+        reportError: (pluginId, message) => reported.push({ pluginId, message }),
+      },
+      services,
+    })
+
+    expect(registry.errors).toEqual([])
+    expect(reported).toHaveLength(1)
+    expect(reported[0].pluginId).toBe('hotkey-demo')
+    expect(reported[0].message).toContain('占用')
+    expect(hotkeyProbe().error).toContain('占用')
+    expect(registry.findCommand('hotkey-demo:0')).toBeDefined()
+  })
 })
+
+function hotkeyProbe(): { events: string[]; clipboard: string[]; error: string } {
+  return (
+    globalThis as unknown as {
+      __hotkeyProbe: { events: string[]; clipboard: string[]; error: string }
+    }
+  ).__hotkeyProbe
+}
+
+function baseServices(hotkey: PluginServices['hotkey']): PluginServices {
+  return {
+    http: {
+      request: async () => ({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        body: '',
+        url: '',
+      }),
+    },
+    storage: {
+      get: async () => undefined,
+      set: async () => {},
+      remove: async () => {},
+    },
+    clipboard: {
+      writeText: async () => {},
+      readText: async () => '',
+      history: async () => [],
+      remove: async () => {},
+      clear: async () => {},
+    },
+    hotkey,
+    avatar: {
+      list: async () => [],
+      active: async () => null,
+      activate: async () => {},
+    },
+    plugins: {
+      list: async () => [],
+      setEnabled: async () => {},
+      reveal: async () => {},
+      errors: async () => [],
+      logs: async () => [],
+    },
+  }
+}

@@ -9,9 +9,19 @@ export interface PanelRequest {
   props?: Record<string, unknown>
 }
 
+export interface ClipboardEntry {
+  id: string
+  text: string
+  at: number
+}
+
 export interface ClipboardApi {
   writeText(text: string): Promise<void>
   readText(): Promise<string>
+  history(): Promise<ClipboardEntry[]>
+  remove(id: string): Promise<void>
+  clear(): Promise<void>
+  onChange(listener: (entry: ClipboardEntry) => void): () => void
 }
 
 export interface PluginErrorInfo {
@@ -104,6 +114,8 @@ export interface PanelHost {
   toast(message: string): void
   say(message: string): void
   clipboard: ClipboardApi
+  storage: StorageApi
+  http: HttpApi
   plugins: PluginsApi
   avatar: PanelAvatarApi
 }
@@ -154,6 +166,7 @@ export interface PetApi {
   http: HttpApi
   storage: StorageApi
   clipboard: ClipboardApi
+  hotkey(accelerator: string, handler: () => void): () => void
   plugins: PluginsApi
   avatar: AvatarApi
 }

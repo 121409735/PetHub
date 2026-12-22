@@ -1,4 +1,10 @@
-import type { AvatarInfo, MenuCommand, PetEventPayload, PluginInfo } from '../../shared/ipc'
+import type {
+  AvatarInfo,
+  ClipboardEntry,
+  MenuCommand,
+  PetEventPayload,
+  PluginInfo,
+} from '../../shared/ipc'
 import type { PluginError } from './types'
 
 export interface AvatarRendererDescriptor {
@@ -10,6 +16,7 @@ export interface PluginHandlers {
   openPanel(pluginId: string, request: NormalizedPanelRequest): void
   toast(pluginId: string, message: string): void
   say(pluginId: string, message: string): void
+  reportError(pluginId: string, message: string): void
 }
 
 export interface NormalizedPanelRequest {
@@ -57,6 +64,8 @@ export interface PluginRuntime {
   dispose?: () => void | Promise<void>
   listeners: Map<string, Set<(payload: PetEventPayload) => void>>
   avatarListeners?: Set<(active: AvatarInfo | null) => void>
+  clipboardListeners?: Set<(entry: ClipboardEntry) => void>
+  cleanups?: Array<() => void>
 }
 
 function toInfo(record: PluginRecord): PluginInfo {
@@ -213,6 +222,19 @@ export class PluginRegistry {
     }
   }
 
+  emitClipboardEntry(entry: ClipboardEntry): void {
+    for (const runtime of this.runtimeMap.values()) {
+      if (runtime.clipboardListeners === undefined) continue
+      for (const listener of [...runtime.clipboardListeners]) {
+        try {
+          listener({ ...entry })
+        } catch {
+          // 插件回调异常不扩散到宿主
+        }
+      }
+    }
+  }
+
   async dispose(): Promise<void> {
     const runtimes = [...this.runtimeMap.values()]
     this.runtimeMap.clear()
@@ -221,6 +243,14 @@ export class PluginRegistry {
     for (const runtime of runtimes) {
       for (const set of runtime.listeners.values()) set.clear()
       runtime.avatarListeners?.clear()
+      runtime.clipboardListeners?.clear()
+      for (const cleanup of runtime.cleanups ?? []) {
+        try {
+          cleanup()
+        } catch {
+          // 单个资源释放失败不阻断整体卸载
+        }
+      }
       if (runtime.dispose !== undefined) {
         try {
           await runtime.dispose()

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type {
   AvatarInfo,
   ClipboardApi,
+  ClipboardEntry,
   HttpRequestOptions,
   HttpResponse,
   PetApi,
@@ -39,7 +40,10 @@ export interface PluginServices {
     set(pluginId: string, key: string, value: unknown): Promise<void>
     remove(pluginId: string, key: string): Promise<void>
   }
-  clipboard: ClipboardApi
+  clipboard: Omit<ClipboardApi, 'onChange'>
+  hotkey: {
+    register(pluginId: string, accelerator: string, handler: () => void): () => void
+  }
   plugins: PluginsApi
   avatar: {
     list(): Promise<AvatarInfo[]>
@@ -78,6 +82,14 @@ function unavailableServices(): PluginServices {
     clipboard: {
       writeText: unavailable('clipboard'),
       readText: unavailable('clipboard'),
+      history: unavailable('clipboard'),
+      remove: unavailable('clipboard'),
+      clear: unavailable('clipboard'),
+    },
+    hotkey: {
+      register: () => {
+        throw new Error('宿主未提供 hotkey 服务')
+      },
     },
     plugins: {
       list: unavailable('plugins'),
@@ -168,10 +180,21 @@ interface PluginContext {
   services: PluginServices
   listeners: Map<string, Set<(payload: PetEventPayload) => void>>
   avatarListeners: Set<(active: AvatarInfo | null) => void>
+  clipboardListeners: Set<(entry: ClipboardEntry) => void>
+  cleanups: Array<() => void>
 }
 
 function createPetApi(context: PluginContext, permissions: readonly string[]): PetApi {
-  const { pluginId, pending, handlers, services, listeners, avatarListeners } = context
+  const {
+    pluginId,
+    pending,
+    handlers,
+    services,
+    listeners,
+    avatarListeners,
+    clipboardListeners,
+    cleanups,
+  } = context
   return {
     command(label, options) {
       if (typeof label !== 'string' || label.trim() === '') {
@@ -235,6 +258,35 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
       readText() {
         return services.clipboard.readText()
       },
+      history() {
+        return services.clipboard.history()
+      },
+      remove(id) {
+        return services.clipboard.remove(id)
+      },
+      clear() {
+        return services.clipboard.clear()
+      },
+      onChange(handler) {
+        if (typeof handler !== 'function') {
+          throw new Error('pet.clipboard.onChange 需要回调函数')
+        }
+        clipboardListeners.add(handler)
+        return () => {
+          clipboardListeners.delete(handler)
+        }
+      },
+    },
+    hotkey(accelerator, handler) {
+      try {
+        const dispose = services.hotkey.register(pluginId, accelerator, handler)
+        cleanups.push(dispose)
+        return dispose
+      } catch (err) {
+        const message = errMessage(err)
+        handlers.reportError(pluginId, message)
+        throw new Error(message, { cause: err })
+      }
     },
     plugins: services.plugins,
     avatar: {
@@ -287,6 +339,7 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
     openPanel: (pluginId, request) => log(`[plugins] ${pluginId} 请求打开面板 ${request.panelId}`),
     toast: (pluginId, message) => log(`[plugins] ${pluginId} toast: ${message}`),
     say: (pluginId, message) => log(`[plugins] ${pluginId} say: ${message}`),
+    reportError: (pluginId, message) => log(`[plugins] ${pluginId} 错误：${message}`),
   }
   const services: PluginServices = options.services ?? unavailableServices()
   const disabled = new Set(options.disabled ?? [])
@@ -411,14 +464,32 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
     const pending: PendingCommand[] = []
     const listeners = new Map<string, Set<(payload: PetEventPayload) => void>>()
     const avatarListeners = new Set<(active: AvatarInfo | null) => void>()
+    const clipboardListeners = new Set<(entry: ClipboardEntry) => void>()
+    const cleanups: Array<() => void> = []
     try {
       await definition.setup(
         createPetApi(
-          { pluginId: manifest.id, pending, handlers, services, listeners, avatarListeners },
+          {
+            pluginId: manifest.id,
+            pending,
+            handlers,
+            services,
+            listeners,
+            avatarListeners,
+            clipboardListeners,
+            cleanups,
+          },
           manifest.permissions,
         ),
       )
     } catch (err) {
+      for (const cleanup of cleanups) {
+        try {
+          cleanup()
+        } catch {
+          // setup 失败时尽力释放已注册的宿主资源
+        }
+      }
       fail(
         {
           pluginId: manifest.id,
@@ -434,6 +505,8 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
     const runtime: PluginRuntime = {
       listeners,
       avatarListeners,
+      clipboardListeners,
+      cleanups,
       ...(definition.dispose !== undefined ? { dispose: () => definition.dispose?.() } : {}),
     }
     registry.addPlugin(meta, pending, runtime)

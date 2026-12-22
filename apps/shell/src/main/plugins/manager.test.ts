@@ -41,7 +41,12 @@ function createManager(
     sdkEntry: SDK_ENTRY,
     uiEntry: UI_ENTRY,
     statePath: join(stateDir, `${stateName}.json`),
-    handlers: { openPanel: () => {}, toast: () => {}, say: () => {} },
+    handlers: {
+      openPanel: () => {},
+      toast: () => {},
+      say: () => {},
+      reportError: () => {},
+    },
     services: {
       http: {
         request: async () => ({
@@ -61,6 +66,12 @@ function createManager(
       clipboard: {
         writeText: async () => {},
         readText: async () => '',
+        history: async () => [],
+        remove: async () => {},
+        clear: async () => {},
+      },
+      hotkey: {
+        register: () => () => {},
       },
       avatar: {
         list: async () => [],
@@ -171,7 +182,12 @@ describe('createPluginManager（热重载与启停）', () => {
       sdkEntry: SDK_ENTRY,
       uiEntry: UI_ENTRY,
       statePath: join(stateDir, 'errors-logs.json'),
-      handlers: { openPanel: () => {}, toast: () => {}, say: () => {} },
+      handlers: {
+        openPanel: () => {},
+        toast: () => {},
+        say: () => {},
+        reportError: () => {},
+      },
       services: {
         http: {
           request: async () => ({
@@ -184,7 +200,16 @@ describe('createPluginManager（热重载与启停）', () => {
           }),
         },
         storage: { get: async () => undefined, set: async () => {}, remove: async () => {} },
-        clipboard: { writeText: async () => {}, readText: async () => '' },
+        clipboard: {
+          writeText: async () => {},
+          readText: async () => '',
+          history: async () => [],
+          remove: async () => {},
+          clear: async () => {},
+        },
+        hotkey: {
+          register: () => () => {},
+        },
         avatar: {
           list: async () => [],
           active: async () => null,

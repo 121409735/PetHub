@@ -54,6 +54,12 @@ export interface PanelState {
   props: Record<string, unknown>
 }
 
+export interface ClipboardEntry {
+  id: string
+  text: string
+  at: number
+}
+
 export interface PetPanelState {
   open: boolean
 }
@@ -147,6 +153,14 @@ export const IPC = {
   say: 'pet:say',
   panelClipboardWrite: 'pet:panel-clipboard-write',
   panelClipboardRead: 'pet:panel-clipboard-read',
+  panelClipboardHistory: 'pet:panel-clipboard-history',
+  panelClipboardRemove: 'pet:panel-clipboard-remove',
+  panelClipboardClear: 'pet:panel-clipboard-clear',
+  clipboardChanged: 'pet:clipboard-changed',
+  panelStorageGet: 'pet:panel-storage-get',
+  panelStorageSet: 'pet:panel-storage-set',
+  panelStorageRemove: 'pet:panel-storage-remove',
+  panelHttpRequest: 'pet:panel-http-request',
   panelSay: 'pet:panel-say',
   panelPluginsList: 'pet:panel-plugins-list',
   panelPluginsSetEnabled: 'pet:panel-plugins-set-enabled',
@@ -194,6 +208,29 @@ export interface PanelPluginsApi {
   logs(): Promise<string[]>
 }
 
+export interface PanelStorageApi {
+  get<T = unknown>(key: string): Promise<T | undefined>
+  set(key: string, value: unknown): Promise<void>
+  remove(key: string): Promise<void>
+}
+
+export interface PanelHttpRequest {
+  url: string
+  method?: string
+  headers?: Record<string, string>
+  body?: string
+  timeoutMs?: number
+}
+
+export interface PanelHttpResponse {
+  ok: boolean
+  status: number
+  statusText: string
+  headers: Record<string, string>
+  body: string
+  url: string
+}
+
 export interface PetPanelApi {
   getPanelState(): Promise<PanelState | null>
   onPanelState(listener: (state: PanelState) => void): () => void
@@ -204,6 +241,12 @@ export interface PetPanelApi {
   onReload(listener: () => void): () => void
   writeClipboard(text: string): Promise<void>
   readClipboard(): Promise<string>
+  clipboardHistory(): Promise<ClipboardEntry[]>
+  removeClipboardEntry(id: string): Promise<void>
+  clearClipboardHistory(): Promise<void>
+  onClipboardChange(listener: (entry: ClipboardEntry) => void): () => void
+  storage: PanelStorageApi
+  httpRequest(request: PanelHttpRequest | string): Promise<PanelHttpResponse>
   say(text: string): Promise<void>
   plugins: PanelPluginsApi
   avatar: PanelAvatarApi

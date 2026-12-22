@@ -1,0 +1,7 @@
+{
+  "id": "http-sender",
+  "name": "HTTP 发送",
+  "version": "0.1.0",
+  "icon": "send",
+  "permissions": []
+}

@@ -27,13 +27,32 @@ export interface HttpService {
   request(pluginId: string, permissions: readonly string[], raw: unknown): Promise<HttpResponse>
 }
 
-function errMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
-}
-
 function isAbortError(err: unknown): boolean {
   const name = (err as { name?: string } | null)?.name
   return name === 'TimeoutError' || name === 'AbortError'
+}
+
+const NETWORK_ERROR_HINTS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/ENOTFOUND|EAI_AGAIN|ERR_NAME_NOT_RESOLVED/i, '域名解析失败'],
+  [/ECONNREFUSED|ERR_CONNECTION_REFUSED/i, '连接被拒绝'],
+  [/ECONNRESET|ERR_CONNECTION_RESET/i, '连接被重置'],
+  [/ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|ERR_TIMED_OUT|ERR_CONNECTION_TIMED_OUT/i, '建立连接超时'],
+  [/EHOSTUNREACH|ENETUNREACH|ERR_ADDRESS_UNREACHABLE|ERR_INTERNET_DISCONNECTED/i, '网络不可达'],
+  [/ERR_CERT_|CERT_/i, '证书校验失败'],
+]
+
+/** 把 fetch 抛出的底层网络错误归成可读中文，保留原始码供排查。 */
+export function describeNetworkError(err: unknown): string {
+  const cause = (err as { cause?: unknown } | null)?.cause
+  const code = (cause as { code?: unknown } | null)?.code
+  const causeMessage = cause instanceof Error ? cause.message : ''
+  const errMessage = err instanceof Error ? err.message : String(err)
+  const haystack = [typeof code === 'string' ? code : '', causeMessage, errMessage].join(' ').trim()
+  for (const [pattern, label] of NETWORK_ERROR_HINTS) {
+    const match = haystack.match(pattern)
+    if (match !== null) return `${label}（${match[0]}）`
+  }
+  return causeMessage !== '' ? causeMessage : errMessage
 }
 
 function normalizeHeaders(raw: unknown): Record<string, string> {
@@ -165,7 +184,7 @@ export function createHttpService(options: HttpServiceOptions): HttpService {
         if (isAbortError(err)) {
           throw new Error(`请求超时（${timeoutMs}ms）：${origin}`, { cause: err })
         }
-        throw new Error(`请求失败：${errMessage(err)}`, { cause: err })
+        throw new Error(`请求失败（${origin}）：${describeNetworkError(err)}`, { cause: err })
       }
 
       if (res.url !== '' && res.url !== target) {

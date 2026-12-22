@@ -6,6 +6,7 @@ import {
   BrowserWindow,
   clipboard,
   dialog,
+  globalShortcut,
   ipcMain,
   Menu,
   nativeImage,
@@ -18,6 +19,8 @@ import {
 } from 'electron'
 import { APP_DATA_DIR } from './appPaths'
 import { createAvatarService } from './avatar/service'
+import { createClipboardHistory } from './clipboardHistory'
+import { loadClipboardHistory, saveClipboardHistory } from './clipboardHistoryStore'
 import { createPetWindowOptions, PET_SIZE } from './petWindowOptions'
 import {
   layoutBubble,
@@ -43,6 +46,7 @@ import { createPluginManager, type PluginManager } from './plugins/manager'
 import { panelSwitchEvents } from './plugins/panelEvents'
 import { PluginRegistry } from './plugins/registry'
 import { createClipboardService } from './services/clipboard'
+import { createHotkeyService } from './services/hotkey'
 import { createHttpService } from './services/httpService'
 import { createPluginStorage } from './services/storage'
 import {
@@ -67,6 +71,8 @@ const PLUGIN_STORAGE_DIR = join(APP_DATA_DIR, 'plugin-storage')
 const PLUGIN_STATE_PATH = join(APP_DATA_DIR, 'plugin-state.json')
 const AVATAR_DIR = join(APP_DATA_DIR, 'avatars')
 const AVATAR_STATE_PATH = join(APP_DATA_DIR, 'avatar-state.json')
+const CLIPBOARD_HISTORY_PATH = join(APP_DATA_DIR, 'clipboard-history.json')
+const CLIPBOARD_POLL_MS = 500
 const DRAG_POLL_MS = 16
 const MENU_ACTIONS = ['about', 'hide', 'quit'] as const
 const PANEL_SCHEME = 'pethub-plugin'
@@ -441,6 +447,8 @@ function sendPanelOpenState(open: boolean): void {
 }
 
 function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): void {
+  // 全局快捷键在宠物收进托盘后仍要能拉起面板：先恢复宠物窗口再定位面板
+  if (pet === null || pet.win.isDestroyed()) showPet()
   if (pet === null || pet.win.isDestroyed()) return
   const state: PanelState = {
     pluginId,
@@ -843,17 +851,6 @@ ipcMain.handle(IPC.panelGetState, (event) => {
   return owned ? owned.state : null
 })
 
-ipcMain.handle(IPC.panelClipboardWrite, (event, text: unknown) => {
-  if (!currentPanelWindow(event)) return
-  if (typeof text !== 'string') throw new Error('剪贴板内容必须是字符串')
-  clipboard.writeText(text)
-})
-
-ipcMain.handle(IPC.panelClipboardRead, (event) => {
-  if (!currentPanelWindow(event)) return ''
-  return clipboard.readText()
-})
-
 ipcMain.handle(IPC.panelSay, (event, text: unknown) => {
   const owned = currentPanelWindow(event)
   if (!owned) return
@@ -1018,6 +1015,88 @@ void app.whenReady().then(async () => {
     confirmDomain: confirmDomainAccess,
   })
   const pluginStorage = createPluginStorage({ baseDir: PLUGIN_STORAGE_DIR })
+  const clipboardHistory = createClipboardHistory()
+  try {
+    clipboardHistory.replace(await loadClipboardHistory(CLIPBOARD_HISTORY_PATH))
+  } catch (err) {
+    console.error(`[clipboard] 读取历史失败：${err instanceof Error ? err.message : String(err)}`)
+  }
+  const clipboardService = createClipboardService({
+    history: clipboardHistory,
+    read: () => clipboard.readText(),
+    write: (text) => clipboard.writeText(text),
+    initialText: await clipboard.readText(),
+    persist: (entries) => {
+      void saveClipboardHistory(CLIPBOARD_HISTORY_PATH, entries).catch((err: unknown) => {
+        console.error(
+          `[clipboard] 保存历史失败：${err instanceof Error ? err.message : String(err)}`,
+        )
+      })
+    },
+    onChange: (entry) => {
+      if (panelWindow !== null && !panelWindow.win.isDestroyed()) {
+        panelWindow.win.webContents.send(IPC.clipboardChanged, entry)
+      }
+      pluginManager?.emitClipboardEntry(entry)
+    },
+  })
+  const clipboardTimer = setInterval(() => {
+    void clipboardService.poll()
+  }, CLIPBOARD_POLL_MS)
+  cleanup.add(() => clearInterval(clipboardTimer))
+  const hotkeyService = createHotkeyService({
+    register: (accelerator, handler) => globalShortcut.register(accelerator, handler),
+    unregister: (accelerator) => globalShortcut.unregister(accelerator),
+  })
+  cleanup.add(() => hotkeyService.dispose())
+
+  ipcMain.handle(IPC.panelClipboardWrite, (event, text: unknown) => {
+    if (!currentPanelWindow(event)) return
+    if (typeof text !== 'string') throw new Error('剪贴板内容必须是字符串')
+    return clipboardService.writeText(text)
+  })
+  ipcMain.handle(IPC.panelClipboardRead, (event) => {
+    if (!currentPanelWindow(event)) return ''
+    return clipboardService.readText()
+  })
+  ipcMain.handle(IPC.panelClipboardHistory, (event) => {
+    if (!currentPanelWindow(event)) return []
+    return clipboardService.history()
+  })
+  ipcMain.handle(IPC.panelClipboardRemove, async (event, id: unknown) => {
+    if (!currentPanelWindow(event)) return
+    if (typeof id !== 'string') throw new Error('removeClipboardEntry 需要条目 id')
+    await clipboardService.remove(id)
+  })
+  ipcMain.handle(IPC.panelClipboardClear, async (event) => {
+    if (!currentPanelWindow(event)) return
+    await clipboardService.clear()
+  })
+  ipcMain.handle(IPC.panelStorageGet, (event, key: unknown) => {
+    const owned = currentPanelWindow(event)
+    if (!owned) return undefined
+    if (typeof key !== 'string') throw new Error('storage.get 需要 key')
+    return pluginStorage.get(owned.state.pluginId, key)
+  })
+  ipcMain.handle(IPC.panelStorageSet, async (event, key: unknown, value: unknown) => {
+    const owned = currentPanelWindow(event)
+    if (!owned) return
+    if (typeof key !== 'string') throw new Error('storage.set 需要 key')
+    await pluginStorage.set(owned.state.pluginId, key, value)
+  })
+  ipcMain.handle(IPC.panelStorageRemove, async (event, key: unknown) => {
+    const owned = currentPanelWindow(event)
+    if (!owned) return
+    if (typeof key !== 'string') throw new Error('storage.remove 需要 key')
+    await pluginStorage.remove(owned.state.pluginId, key)
+  })
+  ipcMain.handle(IPC.panelHttpRequest, (event, request: unknown) => {
+    const owned = currentPanelWindow(event)
+    if (!owned) throw new Error('面板已关闭，无法发送请求')
+    const permissions = pluginRegistry.getPlugin(owned.state.pluginId)?.permissions ?? []
+    return httpService.request(owned.state.pluginId, permissions, request)
+  })
+
   pluginManager = createPluginManager({
     roots: pluginRoots(),
     buildDir: PLUGIN_BUILD_DIR,
@@ -1032,11 +1111,21 @@ void app.whenReady().then(async () => {
       openPanel: openPluginPanel,
       toast: showPluginToast,
       say: showPluginSay,
+      reportError: (pluginId, message) => {
+        const error = { pluginId, stage: 'runtime' as const, message }
+        if (pluginManager !== null) pluginManager.recordError(error)
+        else pluginRegistry.recordError(error)
+        console.error(`[plugins] ${pluginId}：${message}`)
+      },
     },
     services: {
       http: httpService,
       storage: pluginStorage,
-      clipboard: createClipboardService(),
+      clipboard: clipboardService,
+      hotkey: {
+        register: (pluginId, accelerator, handler) =>
+          hotkeyService.register(pluginId, accelerator, handler),
+      },
       avatar: {
         list: () => Promise.resolve(avatarService.list()),
         active: () => Promise.resolve(avatarService.activeInfo()),

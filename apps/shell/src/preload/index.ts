@@ -4,7 +4,9 @@ import {
   type AvatarChangedEvent,
   type AvatarInfo,
   type AvatarState,
+  type ClipboardEntry,
   type MenuCommand,
+  type PanelHttpResponse,
   type PanelState,
   type PetHostApi,
   type PetMenuAction,
@@ -41,7 +43,8 @@ const api: PetHostApi = {
   getAvatarState: () => ipcRenderer.invoke(IPC.avatarGetState) as Promise<AvatarState>,
   onAvatarApply: (listener) => subscribe<AvatarState>(IPC.avatarApply, listener),
   reportAvatarApplied: (id) => ipcRenderer.invoke(IPC.avatarApplied, id) as Promise<void>,
-  reportAvatarFailed: (id, error) => ipcRenderer.invoke(IPC.avatarFailed, id, error) as Promise<void>,
+  reportAvatarFailed: (id, error) =>
+    ipcRenderer.invoke(IPC.avatarFailed, id, error) as Promise<void>,
 }
 
 const panelApi: PetPanelApi = {
@@ -54,6 +57,18 @@ const panelApi: PetPanelApi = {
   onReload: (listener) => subscribe(IPC.panelReload, listener),
   writeClipboard: (text) => ipcRenderer.invoke(IPC.panelClipboardWrite, text) as Promise<void>,
   readClipboard: () => ipcRenderer.invoke(IPC.panelClipboardRead) as Promise<string>,
+  clipboardHistory: () =>
+    ipcRenderer.invoke(IPC.panelClipboardHistory) as Promise<ClipboardEntry[]>,
+  removeClipboardEntry: (id) => ipcRenderer.invoke(IPC.panelClipboardRemove, id) as Promise<void>,
+  clearClipboardHistory: () => ipcRenderer.invoke(IPC.panelClipboardClear) as Promise<void>,
+  onClipboardChange: (listener) => subscribe<ClipboardEntry>(IPC.clipboardChanged, listener),
+  storage: {
+    get: <T>(key: string) => ipcRenderer.invoke(IPC.panelStorageGet, key) as Promise<T | undefined>,
+    set: (key, value) => ipcRenderer.invoke(IPC.panelStorageSet, key, value) as Promise<void>,
+    remove: (key) => ipcRenderer.invoke(IPC.panelStorageRemove, key) as Promise<void>,
+  },
+  httpRequest: (request) =>
+    ipcRenderer.invoke(IPC.panelHttpRequest, request) as Promise<PanelHttpResponse>,
   say: (text) => ipcRenderer.invoke(IPC.panelSay, text) as Promise<void>,
   plugins: {
     list: () => ipcRenderer.invoke(IPC.panelPluginsList) as Promise<PluginInfo[]>,

@@ -371,6 +371,145 @@ button.pet-menu__item:hover {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-accent) 22%, transparent);
 }
 
+.petui-input,
+.petui-select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  background: var(--pet-surface);
+  color: var(--pet-ink);
+  border: 1.5px solid var(--pet-line);
+  border-radius: var(--pet-radius-sm);
+  font: var(--pet-font-ui);
+}
+
+.petui-input:focus,
+.petui-select:focus {
+  outline: none;
+  border-color: var(--pet-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-accent) 22%, transparent);
+}
+
+.petui-select {
+  appearance: none;
+  cursor: pointer;
+}
+
+.petui-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.petui-switch--disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.petui-switch__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.petui-switch__track {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--pet-line);
+  transition: background 0.15s ease;
+}
+
+.petui-switch__thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--pet-surface);
+  box-shadow: 0 1px 3px rgba(46, 42, 90, 0.35);
+  transition: transform 0.15s ease;
+}
+
+.petui-switch__input:checked + .petui-switch__track {
+  background: var(--pet-accent);
+}
+
+.petui-switch__input:checked + .petui-switch__track .petui-switch__thumb {
+  transform: translateX(14px);
+}
+
+.petui-switch__input:focus-visible + .petui-switch__track {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-accent) 35%, transparent);
+}
+
+.petui-switch__label {
+  font: var(--pet-font-ui);
+  color: var(--pet-ink);
+}
+
+.petui-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--pet-surface-alt);
+  border: 1.5px solid var(--pet-line);
+  border-radius: var(--pet-radius-sm);
+}
+
+.petui-tabs__tab {
+  flex: 1;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pet-ink-soft);
+  font: var(--pet-font-ui);
+  cursor: pointer;
+}
+
+.petui-tabs__tab--active {
+  background: var(--pet-surface);
+  color: var(--pet-ink);
+  box-shadow: 0 1px 3px rgba(46, 42, 90, 0.16);
+}
+
+.petui-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.petui-progress {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--pet-line);
+  overflow: hidden;
+}
+
+.petui-progress__bar {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--pet-accent);
+  transition: width 0.2s ease;
+}
+
+.petui-progress__label {
+  font: 600 11px/1 var(--pet-font-pixel);
+  color: var(--pet-ink-soft);
+  white-space: nowrap;
+}
+
 .petui-toast {
   position: absolute;
   left: 50%;

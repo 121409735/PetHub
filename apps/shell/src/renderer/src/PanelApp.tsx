@@ -7,7 +7,15 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react'
-import type { PanelAvatarApi, PanelPluginsApi, PanelState } from '../../shared/ipc'
+import type {
+  ClipboardEntry,
+  PanelAvatarApi,
+  PanelHttpRequest,
+  PanelHttpResponse,
+  PanelPluginsApi,
+  PanelState,
+  PanelStorageApi,
+} from '../../shared/ipc'
 
 const TOAST_DURATION_MS = 1800
 
@@ -19,6 +27,14 @@ interface PanelComponentProps {
   clipboard: {
     writeText(text: string): Promise<void>
     readText(): Promise<string>
+    history(): Promise<ClipboardEntry[]>
+    remove(id: string): Promise<void>
+    clear(): Promise<void>
+    onChange(listener: (entry: ClipboardEntry) => void): () => void
+  }
+  storage: PanelStorageApi
+  http: {
+    request(request: PanelHttpRequest | string): Promise<PanelHttpResponse>
   }
   plugins: PanelPluginsApi
   avatar: PanelAvatarApi
@@ -209,7 +225,13 @@ export function PanelApp() {
                 clipboard={{
                   writeText: (text) => window.petPanel.writeClipboard(text),
                   readText: () => window.petPanel.readClipboard(),
+                  history: () => window.petPanel.clipboardHistory(),
+                  remove: (id) => window.petPanel.removeClipboardEntry(id),
+                  clear: () => window.petPanel.clearClipboardHistory(),
+                  onChange: (listener) => window.petPanel.onClipboardChange(listener),
                 }}
+                storage={window.petPanel.storage}
+                http={{ request: (request) => window.petPanel.httpRequest(request) }}
                 plugins={window.petPanel.plugins}
                 avatar={window.petPanel.avatar}
               />
