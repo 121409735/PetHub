@@ -85,16 +85,26 @@ export function resolveEntry(pluginDir: string): string | null {
 
 function hostReactPlugin(resolveFrom: string): Plugin {
   const hostRequire = createRequire(resolveFrom)
+  // 宿主可能在 asar 内，esbuild 原生二进制读不了 asar 路径，
+  // 因此编译期只做可解析性校验，运行时再经由 createRequire 桥接加载。
   return {
     name: 'pet-host-react',
     setup(buildApi) {
       buildApi.onResolve({ filter: /^react(\/.*)?$/ }, (args) => {
         try {
-          return { path: hostRequire.resolve(args.path) }
+          hostRequire.resolve(args.path)
         } catch {
           return { errors: [{ text: `宿主无法解析 ${args.path}` }] }
         }
+        return { path: args.path, namespace: 'pet-host-react' }
       })
+      buildApi.onLoad({ filter: /.*/, namespace: 'pet-host-react' }, (args) => ({
+        contents: [
+          "const { createRequire } = require('node:module')",
+          `module.exports = createRequire(${JSON.stringify(resolveFrom)})(${JSON.stringify(args.path)})`,
+        ].join('\n'),
+        loader: 'js',
+      }))
     },
   }
 }
