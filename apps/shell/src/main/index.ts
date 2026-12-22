@@ -123,6 +123,10 @@ const avatarService = createAvatarService({
     if (pluginManager !== null) pluginManager.recordError(error)
     else pluginRegistry.recordError(error)
   },
+  notify: (message) => {
+    console.log(`[avatar] ${message}`)
+    showPluginToast('avatar-switcher', message)
+  },
   log: (line) => console.log(line),
 })
 

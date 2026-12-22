@@ -7,6 +7,7 @@ import {
   type AvatarManifest,
 } from '../../shared/avatar'
 import type { AvatarInfo, AvatarState } from '../../shared/ipc'
+import { importIncomingZips } from './import'
 import {
   builtinAvatarPack,
   resolvePackFile,
@@ -34,6 +35,7 @@ export interface AvatarServiceOptions {
   renderers(): Map<string, AvatarRendererInfo>
   onChanged(): void
   recordError(error: AvatarServiceError): void
+  notify?(message: string): void
   log(line: string): void
 }
 
@@ -118,21 +120,27 @@ export function createAvatarService(options: AvatarServiceOptions): AvatarServic
     }
   }
 
-  const fallbackToBuiltin = (failedId: string, reason: string, stage: 'load' | 'runtime'): void => {
+  const fallbackToBuiltin = (
+    failedId: string,
+    reason: string,
+    stage: 'load' | 'runtime',
+    notify: boolean,
+  ): void => {
     store = { activeId: BUILTIN_AVATAR_ID }
     saveAvatarState(options.statePath, store)
     if (failedId !== BUILTIN_AVATAR_ID) {
       options.recordError({ pluginId: `avatar:${failedId}`, stage, message: reason })
       options.log(`[avatar] ${reason}，已回退内置形象`)
+      if (notify) options.notify?.(`${reason}，已回退内置形象`)
     }
   }
 
-  const resolveActivePack = (): AvatarPack => {
+  const resolveActivePack = (notify = false): AvatarPack => {
     const builtin = packs.find((pack) => pack.id === BUILTIN_AVATAR_ID) ?? builtinAvatarPack()
     if (store.activeId === BUILTIN_AVATAR_ID) return builtin
     const candidate = packs.find((pack) => pack.id === store.activeId)
     if (candidate === undefined) {
-      fallbackToBuiltin(store.activeId, `形象「${store.activeId}」不存在`, 'load')
+      fallbackToBuiltin(store.activeId, `形象「${store.activeId}」不存在`, 'load', notify)
       return builtin
     }
     if (candidate.manifest === null) {
@@ -140,6 +148,7 @@ export function createAvatarService(options: AvatarServiceOptions): AvatarServic
         candidate.id,
         `形象「${candidate.id}」清单无效：${candidate.error?.message ?? '未知错误'}`,
         'load',
+        notify,
       )
       return builtin
     }
@@ -148,18 +157,27 @@ export function createAvatarService(options: AvatarServiceOptions): AvatarServic
         candidate.id,
         `形象「${candidate.id}」缺少渲染插件：${candidate.manifest.renderer}`,
         'load',
+        notify,
       )
       return builtin
     }
     return candidate
   }
 
-  const rescan = (): void => {
+  const rescan = (notify: boolean): void => {
+    const incoming = importIncomingZips(options.avatarsDir)
+    for (const id of incoming.imported) options.log(`[avatar] 已导入形象包 ${id}`)
+    for (const failure of incoming.failed) {
+      const suffix = failure.renamedTo !== null ? `（已重命名为 ${failure.renamedTo}）` : ''
+      const message = `形象包「${failure.name}」导入失败：${failure.message}${suffix}`
+      options.recordError({ pluginId: `avatar:zip:${failure.name}`, stage: 'load', message })
+      options.log(`[avatar] ${message}`)
+    }
     packs = [builtinAvatarPack(), ...scanUserPacks(options.avatarsDir)]
-    resolveActivePack()
+    resolveActivePack(notify)
   }
 
-  rescan()
+  rescan(false)
 
   const service: AvatarService = {
     list() {
@@ -212,11 +230,11 @@ export function createAvatarService(options: AvatarServiceOptions): AvatarServic
         return
       }
       if (store.activeId !== id) return
-      fallbackToBuiltin(id, `形象「${id}」应用失败：${error}`, 'runtime')
+      fallbackToBuiltin(id, `形象「${id}」应用失败：${error}`, 'runtime', true)
       options.onChanged()
     },
     refresh() {
-      rescan()
+      rescan(true)
       options.onChanged()
     },
     resolveUserAsset(id, relPath) {

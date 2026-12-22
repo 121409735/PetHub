@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -47,6 +47,7 @@ function makeService(
 ) {
   const root = makeTempDir()
   const errors: AvatarServiceError[] = []
+  const notices: string[] = []
   let changed = 0
   const service = createAvatarService({
     avatarsDir: join(root, 'avatars'),
@@ -56,11 +57,13 @@ function makeService(
       changed += 1
     },
     recordError: (error) => errors.push(error),
+    notify: (message) => notices.push(message),
     log: () => {},
   })
   return {
     service,
     errors,
+    notices,
     changed: () => changed,
     statePath: join(root, 'avatar-state.json'),
     avatarsDir: join(root, 'avatars'),
@@ -138,16 +141,19 @@ describe('avatar 服务', () => {
     const root = makeTempDir()
     writeFileSync(join(root, 'avatar-state.json'), '{"activeId":"gone"}', 'utf8')
     const errors: AvatarServiceError[] = []
+    const notices: string[] = []
     const service = createAvatarService({
       avatarsDir: join(root, 'avatars'),
       statePath: join(root, 'avatar-state.json'),
       renderers: () => new Map(),
       onChanged: () => {},
       recordError: (error) => errors.push(error),
+      notify: (message) => notices.push(message),
       log: () => {},
     })
     expect(service.state().active?.id).toBe(BUILTIN_AVATAR_ID)
     expect(errors).toHaveLength(1)
+    expect(notices).toEqual([])
   })
 
   it('激活中的形象包被删除后 refresh 回退内置', () => {
@@ -159,6 +165,35 @@ describe('avatar 服务', () => {
     service.refresh()
     expect(service.state().active?.id).toBe(BUILTIN_AVATAR_ID)
     expect(errors.some((error) => error.pluginId === 'avatar:misaki')).toBe(true)
+  })
+
+  it('运行时失败与活跃包被删除时 notify 提示，启动失效 id 不提示', () => {
+    const { service, avatarsDir, notices } = makeService()
+    writePack(avatarsDir, 'misaki', manifest('misaki', { renderer: 'live2d' }))
+    service.refresh()
+    service.activate('misaki', 'test')
+    service.reportFailed('misaki', '纹理缺失')
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toContain('纹理缺失')
+    expect(notices[0]).toContain('已回退内置形象')
+
+    writePack(avatarsDir, 'other', manifest('other', { renderer: 'live2d' }))
+    service.refresh()
+    service.activate('other', 'test')
+    rmSync(join(avatarsDir, 'other'), { recursive: true, force: true })
+    service.refresh()
+    expect(notices).toHaveLength(2)
+    expect(notices[1]).toContain('形象「other」不存在')
+    expect(service.state().active?.id).toBe(BUILTIN_AVATAR_ID)
+  })
+
+  it('avatars 目录里的坏 zip 改名 .failed 并记录导入错误', () => {
+    const { service, avatarsDir, errors } = makeService()
+    mkdirSync(avatarsDir, { recursive: true })
+    writeFileSync(join(avatarsDir, 'broken.zip'), 'not a zip', 'utf8')
+    service.refresh()
+    expect(errors.some((error) => error.pluginId === 'avatar:zip:broken.zip')).toBe(true)
+    expect(existsSync(join(avatarsDir, 'broken.zip.failed'))).toBe(true)
   })
 
   it('resolveUserAsset 只解析用户包内文件', () => {
