@@ -17,7 +17,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "postinstall": "node scripts/postinstall.mjs"
+    "postinstall": "node scripts/postinstall.mjs",
+    "new-plugin": "node scripts/create-plugin.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

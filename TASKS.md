@@ -56,7 +56,7 @@
 | [013](.scratch/pethub/tickets/013-剪贴板历史与全局快捷键.md) | clipboard-history + pet.hotkey + 剪贴板监听 | 009, 010 | DONE |
 | [014](.scratch/pethub/tickets/014-http-sender.md) | http-sender + Kit 补输入类组件 | 009, 010 | DONE |
 | [015](.scratch/pethub/tickets/015-番茄钟与工作态覆盖.md) | pomodoro + 工作态覆盖 + 系统通知 | 008, 010 | DONE |
-| [016](.scratch/pethub/tickets/016-插件模板脚手架.md) | 插件模板脚手架（保障 30 分钟闭环） | 011, 012 | TODO |
+| [016](.scratch/pethub/tickets/016-插件模板脚手架.md) | 插件模板脚手架（保障 30 分钟闭环） | 011, 012 | DONE |
 
 **M2 出口判据**：四个插件全部只用公共 API 写成，日常真用。
 
@@ -74,6 +74,7 @@
 - 028 完成备注：发现 `*://*` 不带端口只匹配默认端口（本地 3212 仍弹窗），httpPolicy 补端口通配语法 `*://*:*`（port='any'，兼容 IPv6），parsePermission/isHostAllowed 单测补全端口通配；http-sender 清单改 `["*://*:*"]` 后任意域名+端口不再弹确认；verify-http-sender 去掉弹窗步骤并补持久化等待（14/14），verify-panel-resize CDP 10/10；用户人工目视检查通过（2026-12-22），跳过进一步实机验证
 
 - 015 完成备注：SDK 新增 `pet.emote(AvatarAction|null)`（主进程记录活动覆盖并转发宠物窗，面板关闭/插件卸载自动清空）、`pet.notify(title, body?)`（Electron 原生通知）、`pet.onPanelMessage` + 面板 `send(action, payload)` 轻量消息桥；内置 pomodoro 插件（lib 纯逻辑注入时钟：绝对 endsAt 计时无累计漂移、暂停/继续/重置/清洗恢复；主进程定时器独立于面板，运行中覆盖姿态 stretch、到时 notify + 气泡 + 庆祝姿态 pet 4 秒后复原、panelOpen 重放覆盖；面板 25:00 倒计时/进度/开始暂停重置按钮轮询存储）；卸载经 dispose 清定时器与姿态。单测 47 文件 370 例；CDP verify-pomodoro 12/12（默认/开始覆盖/关闭面板继续/重开剩余与姿态/暂停冻结/继续/重置/庆祝气泡后复原/禁用后不再触发）
+- 016 完成备注：新增模板目录 `templates/plugin/`（plugin.json + index.tsx，占位符 `__PLUGIN_ID__`/`__PLUGIN_NAME__`/`__PLUGIN_ICON__`；只用 `@pet/plugin-sdk`/`@pet/ui`/`react` 与相对模块，模板自带 storage 计数面板 + 清零 + 重开保留）；`scripts/create-plugin.mjs` 导出 `validatePluginId`/`renderPluginFiles`/`scaffoldPlugin` 并带 CLI（位置 id + `--name/--icon/--dir/--builtin`，默认落 `D:\Data\PetHub\plugins`，重名拒绝），`npm run new-plugin` 接入；`scaffold.test.ts` 3 例（id/名称/图标校验、占位符转义与清单 JSON、端到端生成→宿主加载→命令→panel bundle 含 MainPanel）；文档 `docs/插件开发指南.md`（快速开始/目录结构/plugin.json 字段表/权限示例含端口通配/API 全表与 SDK 导出一致/PanelProps/@pet/ui 组件/常见错误表）；CDP verify-scaffold 12/12（一条命令生成、热加载注册、面板渲染、storage 写/读/清零/重开保留、管理器列表/禁用命令消失/启用恢复），脚本自动化全程 7.5 秒，远低于 30 分钟门槛（人工全程计时留待 019 演练）
 
 ## 收尾（M2 → 首版验收）
 
@@ -143,3 +144,4 @@
 | 2026-12-22 | 014 http-sender 完成：Kit 补 Input/Select/Switch/Tabs/Progress；面板开放 `http.request`（SDK PanelHost.http → IPC → 按所属插件 permissions 走 009 原有白名单与确认弹窗，无绕过）；httpService 错误归一为可读中文并保留原始码；内置 http-sender（表单/headers 编辑/发送态进度/响应视图与截断提示/填写记忆）。单测 45 文件 356 例，CDP 14/14 全通过 |
 | 2026-12-22 | 027 面板可缩放与 028 白名单修正：右下角抓手拖拽缩放（光标轮询 + 同步 PanelSession + 宠物吸附）、`pet.ui.panel({width,height})` 默认尺寸、panel-sizes.json 记忆、Ctrl+滚轮缩放 0.8~1.5（重开复位）；httpPolicy 补端口通配 `*://*:*`，http-sender 改全放行无弹窗。单测 46 文件 363 例；CDP verify-panel-resize 10/10、verify-http-sender 14/14 |
 | 2026-12-22 | 015 番茄钟与工作态覆盖完成：SDK 补 `pet.emote`/`pet.notify`/`pet.onPanelMessage` 与面板 `send` 消息桥；主进程系统通知与姿态覆盖清理（面板关闭/插件卸载）；内置 pomodoro（可注入时钟纯逻辑 + 主进程定时器 + 面板倒计时/控制）。单测 47 文件 370 例；CDP verify-pomodoro 12/12 |
+| 2026-12-22 | 016 插件模板脚手架完成：`templates/plugin/` 模板 + `scripts/create-plugin.mjs`（CLI 与可编程 API）+ `npm run new-plugin`；scaffold 单测 3 例覆盖生成→宿主加载→命令→面板；`docs/插件开发指南.md` 补齐清单字段/权限/API/PanelProps/常见错误表。单测 48 文件 373 例；CDP verify-scaffold 12/12，脚本自动化全程 7.5 秒 |
