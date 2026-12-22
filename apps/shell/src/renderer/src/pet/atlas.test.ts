@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import rawAtlas from '../assets/pet/pet-atlas.json'
+import rawAtlas from '../assets/avatars/builtin-atlas/pet-atlas.json'
 import { frameRect, parseAtlas } from './atlas'
 
 describe('atlas', () => {

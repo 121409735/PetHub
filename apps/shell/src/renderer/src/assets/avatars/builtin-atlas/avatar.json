@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "builtin-atlas",
+  "name": "内置图集形象",
+  "version": "1.0.0",
+  "renderer": "atlas",
+  "size": { "width": 128, "height": 128 },
+  "anchor": { "x": 0.5, "y": 1 },
+  "preview": "preview.png",
+  "resources": { "atlas": "pet-atlas.json", "image": "pet-sheet.png" },
+  "actions": {
+    "idle": "idle",
+    "sleepy": "sleepy",
+    "stretch": "stretch",
+    "lookAround": "lookAround",
+    "tidy": "tidy",
+    "pet": "pet",
+    "annoyed": "annoyed",
+    "drag": "drag",
+    "work": "work",
+    "lie": "lie"
+  }
+}
