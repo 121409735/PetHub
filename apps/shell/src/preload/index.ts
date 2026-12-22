@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC,
+  type AvatarChangedEvent,
+  type AvatarInfo,
+  type AvatarState,
   type MenuCommand,
   type PanelState,
   type PetHostApi,
@@ -35,6 +38,10 @@ const api: PetHostApi = {
   onCommands: (listener) => subscribe(IPC.commands, listener),
   onPanelState: (listener) => subscribe<PetPanelState>(IPC.panelState, listener),
   onSay: (listener) => subscribe<string>(IPC.say, listener),
+  getAvatarState: () => ipcRenderer.invoke(IPC.avatarGetState) as Promise<AvatarState>,
+  onAvatarApply: (listener) => subscribe<AvatarState>(IPC.avatarApply, listener),
+  reportAvatarApplied: (id) => ipcRenderer.invoke(IPC.avatarApplied, id) as Promise<void>,
+  reportAvatarFailed: (id, error) => ipcRenderer.invoke(IPC.avatarFailed, id, error) as Promise<void>,
 }
 
 const panelApi: PetPanelApi = {
@@ -53,6 +60,16 @@ const panelApi: PetPanelApi = {
     reveal: (id) => ipcRenderer.invoke(IPC.panelPluginsReveal, id) as Promise<void>,
     errors: () => ipcRenderer.invoke(IPC.panelPluginsErrors) as Promise<PluginErrorInfo[]>,
     logs: () => ipcRenderer.invoke(IPC.panelPluginsLogs) as Promise<string[]>,
+  },
+  avatar: {
+    list: () => ipcRenderer.invoke(IPC.avatarList) as Promise<AvatarInfo[]>,
+    active: () =>
+      (ipcRenderer.invoke(IPC.avatarGetState) as Promise<AvatarState>).then(
+        (state) => state.active,
+      ),
+    activate: (id) => ipcRenderer.invoke(IPC.avatarActivate, id) as Promise<void>,
+    revealFolder: () => ipcRenderer.invoke(IPC.avatarReveal) as Promise<void>,
+    onChanged: (listener) => subscribe<AvatarChangedEvent>(IPC.avatarChanged, listener),
   },
 }
 

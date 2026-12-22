@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { layoutPanelForPet } from './panelLayout'
+import { dockPetUnderPanel, layoutPanelForPet, PANEL_PET_OVERLAP } from './panelLayout'
 import type { Size } from '../shared/ipc'
 import type { Rect } from './overlayLayout'
 import type { WorkArea } from './placement'
@@ -85,5 +85,24 @@ describe('layoutPanelForPet 锚定几何', () => {
 
     expect(result.panel.y).toBe(0)
     expect(result.pet.y).toBe(0)
+  })
+})
+
+describe('dockPetUnderPanel 换尺寸后重新趴面板', () => {
+  const panel: Rect = { x: 1000, y: 400, width: 360, height: 420 }
+
+  it('宠物底部仍压在面板顶边并水平居中', () => {
+    const docked = dockPetUnderPanel(panel, { width: 180, height: 220 }, WORK_AREA)
+    expect(docked.width).toBe(180)
+    expect(docked.height).toBe(220)
+    expect(docked.y + docked.height).toBe(panel.y + PANEL_PET_OVERLAP)
+    expect(docked.x + docked.width / 2).toBe(panel.x + panel.width / 2)
+  })
+
+  it('面板贴近工作区顶部时宠物被钳制在工作区内', () => {
+    const topPanel: Rect = { x: 1000, y: 10, width: 360, height: 420 }
+    const docked = dockPetUnderPanel(topPanel, { width: 180, height: 220 }, WORK_AREA)
+    expect(docked.y).toBe(WORK_AREA.y)
+    expect(docked.y + docked.height).toBeLessThanOrEqual(WORK_AREA.y + WORK_AREA.height)
   })
 })

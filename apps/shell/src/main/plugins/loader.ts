@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import type {
+  AvatarInfo,
   ClipboardApi,
   HttpRequestOptions,
   HttpResponse,
@@ -40,6 +41,11 @@ export interface PluginServices {
   }
   clipboard: ClipboardApi
   plugins: PluginsApi
+  avatar: {
+    list(): Promise<AvatarInfo[]>
+    active(): Promise<AvatarInfo | null>
+    activate(by: string, id: string): Promise<void>
+  }
 }
 
 export interface PluginRoot {
@@ -79,6 +85,11 @@ function unavailableServices(): PluginServices {
       reveal: unavailable('plugins'),
       errors: unavailable('plugins'),
       logs: unavailable('plugins'),
+    },
+    avatar: {
+      list: () => Promise.resolve([]),
+      active: () => Promise.resolve(null),
+      activate: unavailable('avatar'),
     },
   }
 }
@@ -156,10 +167,11 @@ interface PluginContext {
   handlers: PluginHandlers
   services: PluginServices
   listeners: Map<string, Set<(payload: PetEventPayload) => void>>
+  avatarListeners: Set<(active: AvatarInfo | null) => void>
 }
 
 function createPetApi(context: PluginContext, permissions: readonly string[]): PetApi {
-  const { pluginId, pending, handlers, services, listeners } = context
+  const { pluginId, pending, handlers, services, listeners, avatarListeners } = context
   return {
     command(label, options) {
       if (typeof label !== 'string' || label.trim() === '') {
@@ -225,6 +237,32 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
       },
     },
     plugins: services.plugins,
+    avatar: {
+      list() {
+        return services.avatar.list()
+      },
+      active() {
+        return services.avatar.active()
+      },
+      async activate(id) {
+        if (typeof id !== 'string' || id.trim() === '') {
+          throw new Error('pet.avatar.activate 需要形象 id')
+        }
+        if (!permissions.includes('avatar')) {
+          throw new Error(`插件「${pluginId}」未声明 "avatar" 权限，无法切换形象`)
+        }
+        await services.avatar.activate(pluginId, id.trim())
+      },
+      onChanged(handler) {
+        if (typeof handler !== 'function') {
+          throw new Error('pet.avatar.onChanged 需要回调函数')
+        }
+        avatarListeners.add(handler)
+        return () => {
+          avatarListeners.delete(handler)
+        }
+      },
+    },
   }
 }
 
@@ -317,6 +355,8 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
       builtin,
       protected: manifest.protected === true,
       dir,
+      permissions: [...manifest.permissions],
+      ...(manifest.renderer !== undefined ? { renderer: manifest.renderer } : {}),
     }
 
     if (registry.getPlugin(manifest.id) !== undefined) {
@@ -341,11 +381,13 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
       buildDir: options.buildDir,
       sdkEntry: options.sdkEntry,
       uiEntry: options.uiEntry,
+      ...(manifest.avatar !== undefined ? { avatarEntry: manifest.avatar } : {}),
     })
     if (!compiled.ok) {
       fail(compiled.error, meta)
       continue
     }
+    meta.avatarBundle = compiled.avatarOutfile !== undefined
     if (compiled.panelWarning) {
       log(`[plugins] ${manifest.id} 面板编译失败（命令仍可用）：${compiled.panelWarning}`)
     }
@@ -368,10 +410,11 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
 
     const pending: PendingCommand[] = []
     const listeners = new Map<string, Set<(payload: PetEventPayload) => void>>()
+    const avatarListeners = new Set<(active: AvatarInfo | null) => void>()
     try {
       await definition.setup(
         createPetApi(
-          { pluginId: manifest.id, pending, handlers, services, listeners },
+          { pluginId: manifest.id, pending, handlers, services, listeners, avatarListeners },
           manifest.permissions,
         ),
       )
@@ -390,6 +433,7 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
 
     const runtime: PluginRuntime = {
       listeners,
+      avatarListeners,
       ...(definition.dispose !== undefined ? { dispose: () => definition.dispose?.() } : {}),
     }
     registry.addPlugin(meta, pending, runtime)

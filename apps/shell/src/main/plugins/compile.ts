@@ -47,7 +47,14 @@ const REACT_SHIM_EXPORTS = [
 ] as const
 
 export type CompileResult =
-  | { ok: true; outfile: string; entry: string; panelOutfile?: string; panelWarning?: string }
+  | {
+      ok: true
+      outfile: string
+      entry: string
+      panelOutfile?: string
+      panelWarning?: string
+      avatarOutfile?: string
+    }
   | { ok: false; error: PluginError }
 
 interface EsbuildFailure {
@@ -137,6 +144,7 @@ export async function compilePlugin(options: {
   buildDir: string
   sdkEntry: string
   uiEntry: string
+  avatarEntry?: string
 }): Promise<CompileResult> {
   const entry = resolveEntry(options.pluginDir)
   if (entry === null) {
@@ -179,6 +187,49 @@ export async function compilePlugin(options: {
     }
   }
 
+  let avatarOutfile: string | undefined
+  if (options.avatarEntry !== undefined) {
+    const avatarPath = join(options.pluginDir, options.avatarEntry)
+    if (!existsSync(avatarPath)) {
+      return {
+        ok: false,
+        error: {
+          pluginId: options.pluginId,
+          stage: 'compile',
+          message: `找不到 avatar 入口文件：${options.avatarEntry}`,
+          file: avatarPath,
+        },
+      }
+    }
+    avatarOutfile = join(outDir, 'avatar.js')
+    try {
+      await build({
+        entryPoints: [avatarPath],
+        bundle: true,
+        platform: 'browser',
+        format: 'iife',
+        globalName: '__petAvatarBundle',
+        target: 'chrome128',
+        jsx: 'automatic',
+        define: { 'process.env.NODE_ENV': '"production"' },
+        outfile: avatarOutfile,
+        alias: { '@pet/plugin-sdk': options.sdkEntry, '@pet/ui': options.uiEntry },
+        plugins: [panelRuntimePlugin()],
+        logLevel: 'silent',
+      })
+    } catch (err) {
+      return {
+        ok: false,
+        error: {
+          pluginId: options.pluginId,
+          stage: 'compile',
+          message: `avatar 入口编译失败：${formatEsbuildError(err)}`,
+          file: avatarPath,
+        },
+      }
+    }
+  }
+
   const panelOutfile = join(outDir, 'panel.js')
   try {
     await build({
@@ -195,13 +246,14 @@ export async function compilePlugin(options: {
       plugins: [panelRuntimePlugin()],
       logLevel: 'silent',
     })
-    return { ok: true, outfile, entry, panelOutfile }
+    return { ok: true, outfile, entry, panelOutfile, ...(avatarOutfile !== undefined ? { avatarOutfile } : {}) }
   } catch (err) {
     return {
       ok: true,
       outfile,
       entry,
       panelWarning: formatEsbuildError(err),
+      ...(avatarOutfile !== undefined ? { avatarOutfile } : {}),
     }
   }
 }

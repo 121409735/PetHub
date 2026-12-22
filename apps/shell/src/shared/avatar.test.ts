@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest'
+import avatarJson from '../renderer/src/assets/avatars/builtin-atlas/avatar.json'
 import {
+  BUILTIN_AVATAR_MANIFEST,
   clampAvatarSize,
   isSafeRelativePath,
   parseAvatarManifest,
   type AvatarManifest,
 } from './avatar'
+
+describe('内置形象包', () => {
+  it('avatar.json 文件与共享常量保持一致', () => {
+    const parsed = parseAvatarManifest(avatarJson)
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    expect(parsed.manifest).toEqual(BUILTIN_AVATAR_MANIFEST)
+  })
+})
 
 const validRaw: Record<string, unknown> = {
   schemaVersion: 1,

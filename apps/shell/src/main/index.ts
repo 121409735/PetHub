@@ -17,6 +17,7 @@ import {
   type Rectangle,
 } from 'electron'
 import { APP_DATA_DIR } from './appPaths'
+import { createAvatarService } from './avatar/service'
 import { createPetWindowOptions, PET_SIZE } from './petWindowOptions'
 import {
   layoutBubble,
@@ -24,6 +25,7 @@ import {
   type OverlayLayoutResult,
   type Rect,
 } from './overlayLayout'
+import { dockPetUnderPanel } from './panelLayout'
 import { PanelSession } from './panelSession'
 import {
   createPassThroughState,
@@ -47,6 +49,8 @@ import {
   BUBBLE_SIZE,
   contextMenuSize,
   IPC,
+  type AvatarChangedEvent,
+  type AvatarState,
   type OverlayKind,
   type PanelState,
   type PetLayout,
@@ -61,15 +65,21 @@ const SETTINGS_PATH = join(APP_DATA_DIR, 'settings.json')
 const PLUGIN_BUILD_DIR = join(APP_DATA_DIR, 'plugin-build')
 const PLUGIN_STORAGE_DIR = join(APP_DATA_DIR, 'plugin-storage')
 const PLUGIN_STATE_PATH = join(APP_DATA_DIR, 'plugin-state.json')
-const PET_DIMENSIONS = { width: PET_SIZE, height: PET_SIZE }
+const AVATAR_DIR = join(APP_DATA_DIR, 'avatars')
+const AVATAR_STATE_PATH = join(APP_DATA_DIR, 'avatar-state.json')
 const DRAG_POLL_MS = 16
 const MENU_ACTIONS = ['about', 'hide', 'quit'] as const
 const PANEL_SCHEME = 'pethub-plugin'
+const AVATAR_SCHEME = 'pethub-avatar'
 const PLUGIN_ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/i
 
 protocol.registerSchemesAsPrivileged([
   {
     scheme: PANEL_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+  },
+  {
+    scheme: AVATAR_SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
   },
 ])
@@ -104,6 +114,17 @@ let isQuitting = false
 let pluginRegistry = new PluginRegistry()
 let pluginManager: PluginManager | null = null
 const cleanup = createCleanupRegistry()
+const avatarService = createAvatarService({
+  avatarsDir: AVATAR_DIR,
+  statePath: AVATAR_STATE_PATH,
+  renderers: () => pluginRegistry.avatarRenderers(),
+  onChanged: () => broadcastAvatarChanged(),
+  recordError: (error) => {
+    if (pluginManager !== null) pluginManager.recordError(error)
+    else pluginRegistry.recordError(error)
+  },
+  log: (line) => console.log(line),
+})
 
 function builtinPluginsRoot(): string {
   return app.isPackaged
@@ -142,10 +163,19 @@ function workAreaForPoint(point: Point): WorkArea {
   return workAreaAt(point, primaryWorkArea(), allWorkAreas())
 }
 
+function fallbackPetSize(): Size {
+  return { width: PET_SIZE, height: PET_SIZE }
+}
+
+function activePetSize(): Size {
+  return avatarService.state().active?.sizeHint ?? fallbackPetSize()
+}
+
 function initialBaseRect(): Rectangle {
   const saved = loadSettings(SETTINGS_PATH).petPosition
-  const { x, y } = resolvePetPosition(saved, primaryWorkArea(), allWorkAreas(), PET_DIMENSIONS)
-  return { x, y, ...PET_DIMENSIONS }
+  const size = activePetSize()
+  const { x, y } = resolvePetPosition(saved, primaryWorkArea(), allWorkAreas(), size)
+  return { x, y, width: size.width, height: size.height }
 }
 
 function toLayout(petWindow: PetWindow): PetLayout {
@@ -231,10 +261,10 @@ function persistPetPosition(petWindow: PetWindow): void {
 function createWindow(): void {
   const baseRect = initialBaseRect()
   const win = new BrowserWindow(
-    createPetWindowOptions(
-      { x: baseRect.x, y: baseRect.y },
-      join(__dirname, '../preload/index.js'),
-    ),
+    createPetWindowOptions({ x: baseRect.x, y: baseRect.y }, join(__dirname, '../preload/index.js'), {
+      width: baseRect.width,
+      height: baseRect.height,
+    }),
   )
 
   const petWindow: PetWindow = {
@@ -510,9 +540,61 @@ function currentPanelWindow(
 
 function petCenter(petWindow: PetWindow): Point {
   return {
-    x: petWindow.baseRect.x + PET_SIZE / 2,
-    y: petWindow.baseRect.y + PET_SIZE / 2,
+    x: petWindow.baseRect.x + petWindow.baseRect.width / 2,
+    y: petWindow.baseRect.y + petWindow.baseRect.height / 2,
   }
+}
+
+function applyPetSize(petWindow: PetWindow, state: AvatarState): void {
+  const size = state.active?.sizeHint ?? fallbackPetSize()
+  const { width, height } = petWindow.baseRect
+  if (size.width === width && size.height === height) return
+
+  const session = panelSession.current
+  if (session !== null) {
+    const docked = dockPetUnderPanel(
+      session.panelRect,
+      size,
+      workAreaForPoint(petCenter(petWindow)),
+    )
+    petWindow.baseRect = { ...docked }
+    panelSession.setPetRect(docked)
+  } else {
+    const area = workAreaForPoint(petCenter(petWindow))
+    const pos = clampToWorkArea(
+      {
+        x: petWindow.baseRect.x + width / 2 - size.width / 2,
+        y: petWindow.baseRect.y + height - size.height,
+      },
+      area,
+      size,
+    )
+    petWindow.baseRect = {
+      x: Math.round(pos.x),
+      y: Math.round(pos.y),
+      width: size.width,
+      height: size.height,
+    }
+  }
+
+  if (petWindow.overlay !== null) {
+    resetOverlay(petWindow)
+  } else if (!petWindow.win.isDestroyed()) {
+    petWindow.win.setBounds(petWindow.baseRect)
+  }
+}
+
+function broadcastAvatarChanged(): void {
+  const state = avatarService.state()
+  if (pet !== null && !pet.win.isDestroyed()) {
+    applyPetSize(pet, state)
+    pet.win.webContents.send(IPC.avatarApply, state)
+  }
+  if (panelWindow !== null && !panelWindow.win.isDestroyed()) {
+    const event: AvatarChangedEvent = { activeId: state.active?.id ?? null }
+    panelWindow.win.webContents.send(IPC.avatarChanged, event)
+  }
+  pluginRegistry.emitAvatarChanged(state.active)
 }
 
 ipcMain.on(IPC.setInteractive, (event, interactive: unknown) => {
@@ -538,12 +620,15 @@ ipcMain.on(IPC.dragStart, (event) => {
       return
     }
     const point = screen.getCursorScreenPoint()
-    const offset = petWindow.dragOffset ?? { x: PET_SIZE / 2, y: PET_SIZE / 2 }
+    const offset = petWindow.dragOffset ?? {
+      x: petWindow.baseRect.width / 2,
+      y: petWindow.baseRect.height / 2,
+    }
     const area = workAreaForPoint(point)
     const pos = clampToWorkArea(
       { x: point.x - offset.x, y: point.y - offset.y },
       area,
-      PET_DIMENSIONS,
+      { width: petWindow.baseRect.width, height: petWindow.baseRect.height },
     )
     movePetTo(petWindow, { x: Math.round(pos.x), y: Math.round(pos.y) })
   }, DRAG_POLL_MS)
@@ -705,13 +790,53 @@ ipcMain.handle(IPC.panelPluginsLogs, (event) => {
   return pluginManager === null ? [] : pluginManager.logs()
 })
 
+ipcMain.handle(IPC.avatarGetState, () => avatarService.state())
+
+ipcMain.handle(IPC.avatarList, (event) => {
+  if (!currentPanelWindow(event)) return []
+  return avatarService.list()
+})
+
+ipcMain.handle(IPC.avatarActivate, (event, id: unknown) => {
+  const owned = currentPanelWindow(event)
+  if (!owned) throw new Error('没有可用的面板窗口')
+  if (typeof id !== 'string' || id.trim() === '') throw new Error('activate 需要形象 id')
+  if (!pluginRegistry.hasPermission(owned.state.pluginId, 'avatar')) {
+    throw new Error(`插件「${owned.state.pluginId}」未声明 "avatar" 权限，无法切换形象`)
+  }
+  avatarService.activate(id.trim(), `面板 ${owned.state.pluginId}`)
+})
+
+ipcMain.handle(IPC.avatarReveal, async (event) => {
+  if (!currentPanelWindow(event)) return
+  const result = await shell.openPath(AVATAR_DIR)
+  if (result !== '') throw new Error(`打开形象目录失败：${result}`)
+})
+
+ipcMain.handle(IPC.avatarApplied, (event, id: unknown) => {
+  if (!currentPetWindow(event)) return
+  if (typeof id !== 'string') return
+  console.log(`[avatar] 已挂载形象 ${id}`)
+})
+
+ipcMain.handle(IPC.avatarFailed, (event, id: unknown, error: unknown) => {
+  if (!currentPetWindow(event)) return
+  if (typeof id !== 'string') return
+  const message = typeof error === 'string' && error.trim() !== '' ? error.trim() : '未知错误'
+  avatarService.reportFailed(id, message)
+})
+
 function reflowPetIntoWorkArea(): void {
   if (!pet || pet.win.isDestroyed()) return
   stopDrag(pet)
   if (panelSession.isOpen) closePluginPanel({ restorePet: true })
-  const center = { x: pet.baseRect.x + PET_SIZE / 2, y: pet.baseRect.y + PET_SIZE / 2 }
+  const center = petCenter(pet)
   const area = workAreaForPoint(center)
-  const pos = clampToWorkArea({ x: pet.baseRect.x, y: pet.baseRect.y }, area, PET_DIMENSIONS)
+  const pos = clampToWorkArea(
+    { x: pet.baseRect.x, y: pet.baseRect.y },
+    area,
+    { width: pet.baseRect.width, height: pet.baseRect.height },
+  )
   pet.baseRect = { ...pet.baseRect, x: Math.round(pos.x), y: Math.round(pos.y) }
   if (pet.overlay !== null) {
     resetOverlay(pet)
@@ -719,6 +844,11 @@ function reflowPetIntoWorkArea(): void {
     pet.win.setBounds(pet.baseRect)
   }
   persistPetPosition(pet)
+}
+
+const PLUGIN_ASSET_HOSTS: Record<string, string> = {
+  panel: 'panel.js',
+  avatar: 'avatar.js',
 }
 
 function registerPanelProtocol(): void {
@@ -729,9 +859,10 @@ function registerPanelProtocol(): void {
     } catch {
       return new Response('Not Found', { status: 404 })
     }
-    if (url.hostname !== 'panel') return new Response('Not Found', { status: 404 })
+    const expectedFile = PLUGIN_ASSET_HOSTS[url.hostname]
+    if (expectedFile === undefined) return new Response('Not Found', { status: 404 })
     const parts = url.pathname.split('/').filter(Boolean)
-    if (parts.length !== 2 || parts[1] !== 'panel.js') {
+    if (parts.length !== 2 || parts[1] !== expectedFile) {
       return new Response('Not Found', { status: 404 })
     }
     let pluginId: string
@@ -741,8 +872,39 @@ function registerPanelProtocol(): void {
       return new Response('Not Found', { status: 404 })
     }
     if (!PLUGIN_ID_PATTERN.test(pluginId)) return new Response('Not Found', { status: 404 })
-    const target = join(PLUGIN_BUILD_DIR, pluginId, 'panel.js')
+    const target = join(PLUGIN_BUILD_DIR, pluginId, expectedFile)
     if (!existsSync(target)) return new Response('Not Found', { status: 404 })
+    return net.fetch(pathToFileURL(target).toString())
+  })
+}
+
+function registerAvatarProtocol(): void {
+  protocol.handle(AVATAR_SCHEME, (request) => {
+    let url: URL
+    try {
+      url = new URL(request.url)
+    } catch {
+      return new Response('Not Found', { status: 404 })
+    }
+    if (url.hostname !== 'packs') return new Response('Not Found', { status: 404 })
+    const parts = url.pathname.split('/').filter(Boolean)
+    if (parts.length < 3 || parts[0] !== 'user') {
+      return new Response('Not Found', { status: 404 })
+    }
+    let id: string
+    let rel: string
+    try {
+      id = decodeURIComponent(parts[1])
+      rel = parts
+        .slice(2)
+        .map((part) => decodeURIComponent(part))
+        .join('/')
+    } catch {
+      return new Response('Not Found', { status: 404 })
+    }
+    if (!PLUGIN_ID_PATTERN.test(id)) return new Response('Not Found', { status: 404 })
+    const target = avatarService.resolveUserAsset(id, rel)
+    if (target === null) return new Response('Not Found', { status: 404 })
     return net.fetch(pathToFileURL(target).toString())
   })
 }
@@ -750,6 +912,7 @@ function registerPanelProtocol(): void {
 void app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
   registerPanelProtocol()
+  registerAvatarProtocol()
   createTray()
   const httpService = createHttpService({
     fetchImpl: (url, init) => net.fetch(url, init),
@@ -775,6 +938,14 @@ void app.whenReady().then(async () => {
       http: httpService,
       storage: pluginStorage,
       clipboard: createClipboardService(),
+      avatar: {
+        list: () => Promise.resolve(avatarService.list()),
+        active: () => Promise.resolve(avatarService.activeInfo()),
+        activate: (by, id) => {
+          avatarService.activate(id, `插件 ${by}`)
+          return Promise.resolve()
+        },
+      },
     },
     log: (line) => console.log(line),
     onChanged: (registry) => {
@@ -789,10 +960,12 @@ void app.whenReady().then(async () => {
           panelWindow.win.webContents.send(IPC.panelReload)
         }
       }
+      avatarService.refresh()
     },
   })
   await pluginManager.reload()
   pluginManager.startWatching()
+  avatarService.startWatching()
   createWindow()
 
   screen.on('display-metrics-changed', reflowPetIntoWorkArea)
@@ -802,6 +975,7 @@ void app.whenReady().then(async () => {
   app.on('before-quit', () => {
     isQuitting = true
     closePluginPanel({ restorePet: false })
+    avatarService.dispose()
     cleanup.runAll()
     void pluginManager?.dispose()
   })

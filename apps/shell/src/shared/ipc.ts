@@ -1,3 +1,5 @@
+import type { AvatarAction, AvatarManifest } from './avatar'
+
 export const PET_SIZE = 128
 export const BUBBLE_SIZE = { width: 160, height: 44 } as const
 export const CONTEXT_MENU_SIZE = { width: 176, height: 156 } as const
@@ -87,6 +89,40 @@ export interface PluginErrorInfo {
   at: number
 }
 
+export interface AvatarInfo {
+  id: string
+  name: string
+  version: string
+  renderer: string
+  source: 'builtin' | 'user'
+  thumbnail?: string
+  sizeHint: Size
+  anchor: Point
+  actions: Partial<Record<AvatarAction, string>>
+  available: boolean
+  error?: { stage: 'manifest' | 'renderer' | 'load'; message: string }
+}
+
+export interface AvatarState {
+  active: AvatarInfo | null
+  manifest: AvatarManifest | null
+  scriptUrl: string | null
+  baseUrl: string | null
+  reason?: string
+}
+
+export interface AvatarChangedEvent {
+  activeId: string | null
+}
+
+export interface PanelAvatarApi {
+  list(): Promise<AvatarInfo[]>
+  active(): Promise<AvatarInfo | null>
+  activate(id: string): Promise<void>
+  revealFolder(): Promise<void>
+  onChanged(listener: (event: AvatarChangedEvent) => void): () => void
+}
+
 export const IPC = {
   setInteractive: 'pet:set-interactive',
   dragStart: 'pet:drag-start',
@@ -116,6 +152,14 @@ export const IPC = {
   panelPluginsErrors: 'pet:panel-plugins-errors',
   panelPluginsLogs: 'pet:panel-plugins-logs',
   panelReload: 'pet:panel-reload',
+  avatarList: 'avatar:list',
+  avatarActivate: 'avatar:activate',
+  avatarReveal: 'avatar:reveal',
+  avatarGetState: 'avatar:get-state',
+  avatarApply: 'avatar:apply',
+  avatarApplied: 'avatar:applied',
+  avatarFailed: 'avatar:failed',
+  avatarChanged: 'avatar:changed',
 } as const
 
 export interface PetHostApi {
@@ -134,6 +178,10 @@ export interface PetHostApi {
   onCommands(listener: (commands: MenuCommand[]) => void): () => void
   onPanelState(listener: (state: PetPanelState) => void): () => void
   onSay(listener: (message: string) => void): () => void
+  getAvatarState(): Promise<AvatarState>
+  onAvatarApply(listener: (state: AvatarState) => void): () => void
+  reportAvatarApplied(id: string): Promise<void>
+  reportAvatarFailed(id: string, error: string): Promise<void>
 }
 
 export interface PanelPluginsApi {
@@ -154,4 +202,5 @@ export interface PetPanelApi {
   readClipboard(): Promise<string>
   say(text: string): Promise<void>
   plugins: PanelPluginsApi
+  avatar: PanelAvatarApi
 }

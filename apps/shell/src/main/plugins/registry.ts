@@ -1,5 +1,10 @@
-import type { MenuCommand, PetEventPayload, PluginInfo } from '../../shared/ipc'
+import type { AvatarInfo, MenuCommand, PetEventPayload, PluginInfo } from '../../shared/ipc'
 import type { PluginError } from './types'
+
+export interface AvatarRendererDescriptor {
+  pluginId: string
+  hasBundle: boolean
+}
 
 export interface PluginHandlers {
   openPanel(pluginId: string, request: NormalizedPanelRequest): void
@@ -37,6 +42,9 @@ export interface PluginMeta {
   builtin: boolean
   protected: boolean
   dir: string
+  permissions?: string[]
+  renderer?: string
+  avatarBundle?: boolean
 }
 
 export interface PluginRecord extends PluginMeta {
@@ -48,6 +56,7 @@ export interface PluginRecord extends PluginMeta {
 export interface PluginRuntime {
   dispose?: () => void | Promise<void>
   listeners: Map<string, Set<(payload: PetEventPayload) => void>>
+  avatarListeners?: Set<(active: AvatarInfo | null) => void>
 }
 
 function toInfo(record: PluginRecord): PluginInfo {
@@ -93,6 +102,22 @@ export class PluginRegistry {
 
   pluginDir(id: string): string | undefined {
     return this.pluginMap.get(id)?.dir
+  }
+
+  hasPermission(id: string, permission: string): boolean {
+    return this.pluginMap.get(id)?.permissions?.includes(permission) === true
+  }
+
+  avatarRenderers(): Map<string, AvatarRendererDescriptor> {
+    const map = new Map<string, AvatarRendererDescriptor>()
+    for (const record of this.pluginMap.values()) {
+      if (record.status !== 'loaded' || record.renderer === undefined) continue
+      map.set(record.renderer, {
+        pluginId: record.id,
+        hasBundle: record.avatarBundle === true,
+      })
+    }
+    return map
   }
 
   addPlugin(meta: PluginMeta, pending: PendingCommand[], runtime?: PluginRuntime): void {
@@ -175,6 +200,19 @@ export class PluginRegistry {
     }
   }
 
+  emitAvatarChanged(active: AvatarInfo | null): void {
+    for (const runtime of this.runtimeMap.values()) {
+      if (runtime.avatarListeners === undefined) continue
+      for (const listener of [...runtime.avatarListeners]) {
+        try {
+          listener(active)
+        } catch {
+          // 插件回调异常不扩散到宿主
+        }
+      }
+    }
+  }
+
   async dispose(): Promise<void> {
     const runtimes = [...this.runtimeMap.values()]
     this.runtimeMap.clear()
@@ -182,6 +220,7 @@ export class PluginRegistry {
     this.pluginMap.clear()
     for (const runtime of runtimes) {
       for (const set of runtime.listeners.values()) set.clear()
+      runtime.avatarListeners?.clear()
       if (runtime.dispose !== undefined) {
         try {
           await runtime.dispose()

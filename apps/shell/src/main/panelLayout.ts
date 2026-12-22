@@ -7,7 +7,7 @@ export interface PanelLayoutResult {
   pet: Rect
 }
 
-const PANEL_PET_OVERLAP = 8
+export const PANEL_PET_OVERLAP = 8
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value))
@@ -67,5 +67,26 @@ export function layoutPanelForPet(
   return {
     panel,
     pet: { x: Math.round(petX), y: Math.round(petY), width: petRect.width, height: petRect.height },
+  }
+}
+
+export function dockPetUnderPanel(panel: Rect, petSize: Size, workArea: WorkArea): Rect {
+  const areaRight = workArea.x + workArea.width
+  const areaBottom = workArea.y + workArea.height
+  const x = clamp(
+    panel.x + (panel.width - petSize.width) / 2,
+    workArea.x,
+    Math.max(workArea.x, areaRight - petSize.width),
+  )
+  const y = clamp(
+    panel.y - petSize.height + PANEL_PET_OVERLAP,
+    workArea.y,
+    Math.max(workArea.y, areaBottom - petSize.height),
+  )
+  return {
+    x: Math.round(x),
+    y: Math.round(y),
+    width: petSize.width,
+    height: petSize.height,
   }
 }

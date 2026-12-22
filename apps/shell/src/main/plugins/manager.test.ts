@@ -62,6 +62,11 @@ function createManager(
         writeText: async () => {},
         readText: async () => '',
       },
+      avatar: {
+        list: async () => [],
+        active: async () => null,
+        activate: async () => {},
+      },
     },
     revealPlugin,
     log: () => {},
@@ -180,6 +185,11 @@ describe('createPluginManager（热重载与启停）', () => {
         },
         storage: { get: async () => undefined, set: async () => {}, remove: async () => {} },
         clipboard: { writeText: async () => {}, readText: async () => '' },
+        avatar: {
+          list: async () => [],
+          active: async () => null,
+          activate: async () => {},
+        },
       },
       revealPlugin: async () => {},
       log: (line) => lines.push(line),

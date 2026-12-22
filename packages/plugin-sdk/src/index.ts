@@ -45,6 +45,52 @@ export interface PluginsApi {
   logs(): Promise<string[]>
 }
 
+export type AvatarAction =
+  | 'idle'
+  | 'sleepy'
+  | 'stretch'
+  | 'lookAround'
+  | 'tidy'
+  | 'pet'
+  | 'annoyed'
+  | 'drag'
+  | 'work'
+  | 'lie'
+  | 'walk'
+
+export interface AvatarInfo {
+  id: string
+  name: string
+  version: string
+  renderer: string
+  source: 'builtin' | 'user'
+  thumbnail?: string
+  sizeHint: { width: number; height: number }
+  anchor: { x: number; y: number }
+  actions: Partial<Record<AvatarAction, string>>
+  available: boolean
+  error?: { stage: 'manifest' | 'renderer' | 'load'; message: string }
+}
+
+export interface AvatarChangedEvent {
+  activeId: string | null
+}
+
+export interface AvatarApi {
+  list(): Promise<AvatarInfo[]>
+  active(): Promise<AvatarInfo | null>
+  activate(id: string): Promise<void>
+  onChanged(listener: (active: AvatarInfo | null) => void): () => void
+}
+
+export interface PanelAvatarApi {
+  list(): Promise<AvatarInfo[]>
+  active(): Promise<AvatarInfo | null>
+  activate(id: string): Promise<void>
+  revealFolder(): Promise<void>
+  onChanged(listener: (event: AvatarChangedEvent) => void): () => void
+}
+
 export type PetEvent = 'panelOpen' | 'panelClose'
 
 export interface PetEventPayload {
@@ -59,6 +105,7 @@ export interface PanelHost {
   say(message: string): void
   clipboard: ClipboardApi
   plugins: PluginsApi
+  avatar: PanelAvatarApi
 }
 
 export interface PanelProps extends PanelHost {
@@ -108,6 +155,7 @@ export interface PetApi {
   storage: StorageApi
   clipboard: ClipboardApi
   plugins: PluginsApi
+  avatar: AvatarApi
 }
 
 export interface PluginDefinition {

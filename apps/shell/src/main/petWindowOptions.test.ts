@@ -13,11 +13,20 @@ describe('createPetWindowOptions', () => {
     expect(options.skipTaskbar).toBe(true)
   })
 
-  it('尺寸为 PET_SIZE 并按传入落位坐标创建', () => {
+  it('默认尺寸为 PET_SIZE 并按传入落位坐标创建', () => {
     expect(options.width).toBe(PET_SIZE)
     expect(options.height).toBe(PET_SIZE)
     expect(options.x).toBe(1856)
     expect(options.y).toBe(976)
+  })
+
+  it('支持按形象 sizeHint 指定尺寸', () => {
+    const sized = createPetWindowOptions({ x: 0, y: 0 }, 'C:\\preload\\index.js', {
+      width: 180,
+      height: 220,
+    })
+    expect(sized.width).toBe(180)
+    expect(sized.height).toBe(220)
   })
 
   it('不可缩放 / 最大化 / 最小化 / 全屏，创建时不立即显示', () => {

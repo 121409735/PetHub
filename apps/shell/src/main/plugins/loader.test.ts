@@ -189,6 +189,11 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
           writeText: async () => {},
           readText: async () => '',
         },
+        avatar: {
+          list: async () => [],
+          active: async () => null,
+          activate: async () => {},
+        },
         plugins: {
           list: async () => [],
           setEnabled: async () => {},

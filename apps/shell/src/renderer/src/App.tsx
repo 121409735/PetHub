@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { builtinAtlasProvider, builtinAvatarManifest } from './avatar/atlas/provider'
-import type { AvatarAction, AvatarAdapterV0 } from './avatar/types'
+import { createAvatarRuntime, DEFAULT_AVATAR_SIZE, type AvatarRuntime } from './avatar/runtime'
+import type { AvatarAction } from './avatar/types'
 import {
   DEFAULT_CLICK_TIMINGS,
   createClickState,
@@ -12,7 +12,7 @@ import { isDragStart } from './pet/drag'
 import { animationFor, createMachineState, transition, type PetMachineEvent, type PetMachineState } from './pet/machine'
 import { isNightTime } from './pet/night'
 import { nextSmallActionDelay, pickSmallAction, type SmallActionKind } from './pet/smallAction'
-import { PET_SIZE, type MenuCommand, type PetLayout, type Point } from '../../shared/ipc'
+import type { MenuCommand, PetLayout, Point, Size } from '../../shared/ipc'
 
 const BUBBLE_DURATION_MS = 1800
 const WORK_TO_LIE_MS = 900
@@ -21,8 +21,9 @@ const ANNOYED_LINE = '别戳啦！'
 const INITIAL_LAYOUT: PetLayout = { petOffset: { x: 0, y: 0 }, overlay: null }
 
 export function App() {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<PetLayout>(INITIAL_LAYOUT)
+  const [avatarSize, setAvatarSize] = useState<Size>(DEFAULT_AVATAR_SIZE)
   const [bubbleText, setBubbleText] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [commands, setCommands] = useState<MenuCommand[]>([])
@@ -41,8 +42,8 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
+    const stage = stageRef.current
+    if (!stage) return
 
     const host = window.petHost
     let layout: PetLayout = INITIAL_LAYOUT
@@ -60,7 +61,7 @@ export function App() {
     let nextSmallActionAt = performance.now() + nextSmallActionDelay(Math.random)
     let activeKind: SmallActionKind | null = null
 
-    let adapter: AvatarAdapterV0 | null = null
+    let runtime: AvatarRuntime | null = null
     let unmounted = false
     let interactive = false
     let pressing = false
@@ -107,29 +108,23 @@ export function App() {
         (event.type === 'annoyedStrike' && after === 'annoyed')
       if (restart) {
         const next: AvatarAction = after === 'smallAction' ? (activeKind ?? 'idle') : after
-        adapter?.setAction(next, { dropBounce: event.type === 'dragEnd' })
+        runtime?.setAction(next, { dropBounce: event.type === 'dragEnd' })
       }
     }
 
-    void builtinAtlasProvider
-      .mount({
-        canvas,
-        size: { width: PET_SIZE, height: PET_SIZE },
-        dpr: window.devicePixelRatio,
-        manifest: builtinAvatarManifest,
-        onError: (message) => console.error('内置形象运行期错误:', message),
-      })
-      .then((mounted) => {
-        if (unmounted) {
-          mounted.dispose()
-          return
-        }
-        adapter = mounted
-        mounted.setAction(actionFor())
-      })
-      .catch((error: unknown) => {
-        console.error('内置形象挂载失败:', error instanceof Error ? error.message : error)
-      })
+    runtime = createAvatarRuntime({
+      container: stage,
+      host,
+      getAction: actionFor,
+      onStateChange: (state) => {
+        setAvatarSize(state.active?.sizeHint ?? DEFAULT_AVATAR_SIZE)
+      },
+      onError: (message) => console.error('[avatar]', message),
+    })
+    const unsubscribeAvatar = host.onAvatarApply((state) => runtime?.apply(state))
+    void host.getAvatarState().then((state) => {
+      if (!unmounted) runtime?.apply(state)
+    })
 
     const busy = (): boolean => machine.phase === 'work' || machine.phase === 'lie'
 
@@ -174,8 +169,8 @@ export function App() {
     }
 
     const hitTest = (clientX: number, clientY: number): boolean => {
-      if (adapter === null || adapter.hitTest === undefined) return false
-      return adapter.hitTest(clientX - layout.petOffset.x, clientY - layout.petOffset.y)
+      if (runtime === null) return false
+      return runtime.hitTest(clientX - layout.petOffset.x, clientY - layout.petOffset.y)
     }
 
     const menuOpen = (): boolean => overlay !== null && overlay.kind === 'menu'
@@ -277,8 +272,8 @@ export function App() {
       }
       if (machine.phase !== 'smallAction') activeKind = null
 
-      if (adapter !== null) {
-        const result = adapter.tick(dt)
+      if (runtime !== null) {
+        const result = runtime.tick(dt)
         if (result.finished === true) dispatch({ type: 'animationDone' })
       }
       raf = requestAnimationFrame(frame)
@@ -289,8 +284,9 @@ export function App() {
     return () => {
       unmounted = true
       cancelAnimationFrame(raf)
-      adapter?.dispose()
-      adapter = null
+      unsubscribeAvatar()
+      runtime?.dispose()
+      runtime = null
       unsubscribe()
       unsubscribePanel()
       unsubscribeSay()
@@ -315,14 +311,14 @@ export function App() {
 
   return (
     <div className="pet-root">
-      <canvas
-        ref={canvasRef}
+      <div
+        ref={stageRef}
         className={dragging ? 'pet-canvas pet-canvas--dragging' : 'pet-canvas'}
         style={{
           left: `${layout.petOffset.x}px`,
           top: `${layout.petOffset.y}px`,
-          width: `${PET_SIZE}px`,
-          height: `${PET_SIZE}px`,
+          width: `${avatarSize.width}px`,
+          height: `${avatarSize.height}px`,
         }}
       />
       {bubble !== null && (

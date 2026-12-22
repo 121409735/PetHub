@@ -11,6 +11,7 @@ export interface AvatarMountContext {
   size: AvatarSize
   dpr: number
   manifest: AvatarManifest
+  baseUrl: string | null
   onError(message: string): void
 }
 

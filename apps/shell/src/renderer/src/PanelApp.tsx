@@ -1,5 +1,5 @@
 import { Component, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import type { PanelPluginsApi, PanelState } from '../../shared/ipc'
+import type { PanelAvatarApi, PanelPluginsApi, PanelState } from '../../shared/ipc'
 
 const TOAST_DURATION_MS = 1800
 
@@ -13,6 +13,7 @@ interface PanelComponentProps {
     readText(): Promise<string>
   }
   plugins: PanelPluginsApi
+  avatar: PanelAvatarApi
 }
 
 interface LoadedPanel {
@@ -184,6 +185,7 @@ export function PanelApp() {
                   readText: () => window.petPanel.readClipboard(),
                 }}
                 plugins={window.petPanel.plugins}
+                avatar={window.petPanel.avatar}
               />
             </PanelErrorBoundary>
           ) : (

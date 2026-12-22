@@ -49,6 +49,30 @@ export type AvatarManifestParseResult =
   | { ok: true; manifest: AvatarManifest }
   | { ok: false; error: string }
 
+export const BUILTIN_AVATAR_MANIFEST: AvatarManifest = {
+  schemaVersion: 1,
+  id: BUILTIN_AVATAR_ID,
+  name: '内置图集形象',
+  version: '1.0.0',
+  renderer: BUILTIN_RENDERER,
+  size: { width: 128, height: 128 },
+  anchor: { x: 0.5, y: 1 },
+  preview: 'preview.png',
+  resources: { atlas: 'pet-atlas.json', image: 'pet-sheet.png' },
+  actions: {
+    idle: 'idle',
+    sleepy: 'sleepy',
+    stretch: 'stretch',
+    lookAround: 'lookAround',
+    tidy: 'tidy',
+    pet: 'pet',
+    annoyed: 'annoyed',
+    drag: 'drag',
+    work: 'work',
+    lie: 'lie',
+  },
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

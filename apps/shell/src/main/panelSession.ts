@@ -47,6 +47,11 @@ export class PanelSession {
     return { kind: 'opened', layout, session }
   }
 
+  setPetRect(petRect: Rect): void {
+    if (this.state === null) return
+    this.state = { ...this.state, petRect: { ...petRect } }
+  }
+
   close(): PanelSessionState | null {
     const closed = this.state
     this.state = null

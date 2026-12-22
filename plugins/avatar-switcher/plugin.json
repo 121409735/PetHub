@@ -1,0 +1,8 @@
+{
+  "id": "avatar-switcher",
+  "name": "形象切换器",
+  "version": "0.1.0",
+  "icon": "avatar",
+  "permissions": ["avatar"],
+  "protected": true
+}

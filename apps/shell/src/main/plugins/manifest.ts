@@ -11,6 +11,8 @@ const manifestSchema = z.object({
   icon: z.string().min(1),
   permissions: z.array(z.string()),
   protected: z.boolean().optional(),
+  renderer: z.string().min(1).optional(),
+  avatar: z.string().regex(/^[A-Za-z0-9._-]+$/, 'avatar 入口只能是文件名').optional(),
 })
 
 export interface PluginManifest {
@@ -20,6 +22,8 @@ export interface PluginManifest {
   icon: string
   permissions: string[]
   protected?: boolean
+  renderer?: string
+  avatar?: string
 }
 
 export type ManifestResult =
