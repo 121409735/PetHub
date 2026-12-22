@@ -167,6 +167,8 @@ function CommandPalettePanel({ commands, storage, toast, close, send }: PanelPro
                     key={item.key}
                     type="button"
                     role="option"
+                    data-palette-key={item.key}
+                    data-palette-kind={item.kind}
                     aria-selected={active}
                     className="petui-focusable"
                     disabled={busy}
