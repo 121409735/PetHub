@@ -1,0 +1,51 @@
+appId: com.pethub.desktop
+productName: PetHub
+copyright: Copyright © 2026 PetHub
+
+directories:
+  output: ../../release
+  buildResources: resources
+
+electronVersion: 45.8.1
+electronDist: ../../node_modules/electron/dist
+
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+
+extraResources:
+  - from: ../../plugins
+    to: plugins
+    filter:
+      - '**/*'
+      - '!**/*.test.ts'
+      - '!**/node_modules/**'
+  - from: ../../packages/plugin-sdk/src
+    to: plugin-sdk
+  - from: ../../packages/ui/src
+    to: ui
+  - from: resources/tray-icon.png
+    to: tray-icon.png
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: resources/icon.ico
+  executableName: PetHub
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: PetHub
+  uninstallDisplayName: PetHub
+  installerIcon: resources/icon.ico
+  uninstallerIcon: resources/icon.ico
+  installerHeaderIcon: resources/icon.ico
+  artifactName: PetHub-Setup-${version}.${ext}

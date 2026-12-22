@@ -249,8 +249,6 @@ describe('importAvatarPackFromZip', () => {
     const r1 = importAvatarPackFromZip(bad, avatarsDir)
     expect(r1.ok).toBe(false)
     if (!r1.ok) expect(r1.error).toContain('不是有效的 zip')
-    const broken = writeZip(root, 'broken.zip', sampleEntries('broken'))
-    broken
     const truncated = join(root, 'trunc.zip')
     writeFileSync(truncated, buildZip(sampleEntries('trunc')).subarray(0, 20))
     const r2 = importAvatarPackFromZip(truncated, avatarsDir)

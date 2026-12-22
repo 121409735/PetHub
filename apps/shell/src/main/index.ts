@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
@@ -75,6 +75,7 @@ import {
   type Size,
 } from '../shared/ipc'
 
+mkdirSync(APP_DATA_DIR, { recursive: true })
 app.setPath('userData', APP_DATA_DIR)
 
 const SETTINGS_PATH = join(APP_DATA_DIR, 'settings.json')

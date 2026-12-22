@@ -202,7 +202,7 @@ function extractZipSafely(zipPath: string, destDir: string): void {
       try {
         data = inflateRawSync(compressed, { maxOutputLength: MAX_ENTRY_BYTES })
       } catch (err) {
-        throw new Error(`zip 条目解压失败（${entry.name}）：${errorMessage(err)}`)
+        throw new Error(`zip 条目解压失败（${entry.name}）：${errorMessage(err)}`, { cause: err })
       }
     }
     if (data.length !== entry.uncompressedSize) {
@@ -267,7 +267,7 @@ function readManifestId(dir: string): string {
   try {
     json = JSON.parse(raw)
   } catch (err) {
-    throw new Error(`avatar.json 不是合法 JSON：${errorMessage(err)}`)
+    throw new Error(`avatar.json 不是合法 JSON：${errorMessage(err)}`, { cause: err })
   }
   const id =
     typeof json === 'object' && json !== null && !Array.isArray(json)

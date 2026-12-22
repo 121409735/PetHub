@@ -20,10 +20,13 @@
     "postinstall": "node scripts/postinstall.mjs",
     "new-plugin": "node scripts/create-plugin.mjs",
     "build:pet-sheet": "node scripts/build-pet-sheet.mjs",
+    "build:icon": "node scripts/build-icon.mjs",
+    "build:installer": "node scripts/build-installer.mjs",
     "check:atlas": "node scripts/check-pet-atlas.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "electron-builder": "^26.18.0",
     "eslint": "^10.17.0",
     "prettier": "^3.10.3",
     "typescript": "^6.0.3",

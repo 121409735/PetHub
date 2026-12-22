@@ -125,7 +125,7 @@ describe('createLive2DAdapter', () => {
 describe('live2d provider', () => {
   it('加载示例包并映射动作', async () => {
     const model = fakeModel()
-    const create = vi.fn(async (_opts: unknown) => model)
+    const create = vi.fn(async () => model)
     globals.__PET_LIVE2D_RUNTIME__ = { create }
     const adapter = await provider.mount(ctx())
     expect(create).toHaveBeenCalledWith({

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "PetHub 宿主壳：Electron 主进程 / preload / 渲染进程",
+  "author": "PetHub",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
