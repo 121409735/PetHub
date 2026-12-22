@@ -26,6 +26,10 @@ export async function connect(target) {
       else resolve(message.result)
     }
   })
+  socket.addEventListener('close', () => {
+    for (const { reject } of pending.values()) reject(new Error('CDP 连接已关闭'))
+    pending.clear()
+  })
   return {
     socket,
     send(method, params = {}) {

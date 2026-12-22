@@ -1,0 +1,9 @@
+{
+  "id": "live2d-avatar",
+  "name": "Live2D 渲染器",
+  "version": "0.1.0",
+  "icon": "live2d",
+  "permissions": [],
+  "renderer": "live2d",
+  "avatar": "avatar.tsx"
+}
