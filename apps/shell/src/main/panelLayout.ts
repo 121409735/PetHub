@@ -70,6 +70,16 @@ export function layoutPanelForPet(
   }
 }
 
+export function clampPanelToWorkArea(panel: Rect, workArea: WorkArea): Rect {
+  const maxX = Math.max(workArea.x, workArea.x + workArea.width - panel.width)
+  const maxY = Math.max(workArea.y, workArea.y + workArea.height - panel.height)
+  return {
+    ...panel,
+    x: Math.round(clamp(panel.x, workArea.x, maxX)),
+    y: Math.round(clamp(panel.y, workArea.y, maxY)),
+  }
+}
+
 export function dockPetUnderPanel(panel: Rect, petSize: Size, workArea: WorkArea): Rect {
   const areaRight = workArea.x + workArea.width
   const areaBottom = workArea.y + workArea.height

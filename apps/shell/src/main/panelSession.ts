@@ -52,6 +52,11 @@ export class PanelSession {
     this.state = { ...this.state, petRect: { ...petRect } }
   }
 
+  setPanelRect(panelRect: Rect): void {
+    if (this.state === null) return
+    this.state = { ...this.state, panelRect: { ...panelRect } }
+  }
+
   close(): PanelSessionState | null {
     const closed = this.state
     this.state = null

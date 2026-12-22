@@ -141,6 +141,8 @@ export const IPC = {
   panelGetState: 'pet:panel-get-state',
   panelStateEvent: 'pet:panel-state-event',
   panelClose: 'pet:panel-close',
+  panelDragStart: 'pet:panel-drag-start',
+  panelDragEnd: 'pet:panel-drag-end',
   toast: 'pet:ui-toast',
   say: 'pet:say',
   panelClipboardWrite: 'pet:panel-clipboard-write',
@@ -196,6 +198,8 @@ export interface PetPanelApi {
   getPanelState(): Promise<PanelState | null>
   onPanelState(listener: (state: PanelState) => void): () => void
   closePanel(): void
+  startDrag(): void
+  endDrag(): void
   onToast(listener: (message: string) => void): () => void
   onReload(listener: () => void): () => void
   writeClipboard(text: string): Promise<void>

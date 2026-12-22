@@ -48,6 +48,8 @@ const panelApi: PetPanelApi = {
   getPanelState: () => ipcRenderer.invoke(IPC.panelGetState) as Promise<PanelState | null>,
   onPanelState: (listener) => subscribe<PanelState>(IPC.panelStateEvent, listener),
   closePanel: () => ipcRenderer.send(IPC.panelClose),
+  startDrag: () => ipcRenderer.send(IPC.panelDragStart),
+  endDrag: () => ipcRenderer.send(IPC.panelDragEnd),
   onToast: (listener: (message: string) => void) => subscribe<string>(IPC.toast, listener),
   onReload: (listener) => subscribe(IPC.panelReload, listener),
   writeClipboard: (text) => ipcRenderer.invoke(IPC.panelClipboardWrite, text) as Promise<void>,

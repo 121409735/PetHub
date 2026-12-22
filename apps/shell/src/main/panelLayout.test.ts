@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { dockPetUnderPanel, layoutPanelForPet, PANEL_PET_OVERLAP } from './panelLayout'
+import {
+  clampPanelToWorkArea,
+  dockPetUnderPanel,
+  layoutPanelForPet,
+  PANEL_PET_OVERLAP,
+} from './panelLayout'
 import type { Size } from '../shared/ipc'
 import type { Rect } from './overlayLayout'
 import type { WorkArea } from './placement'
@@ -104,5 +109,36 @@ describe('dockPetUnderPanel 换尺寸后重新趴面板', () => {
     const docked = dockPetUnderPanel(topPanel, { width: 180, height: 220 }, WORK_AREA)
     expect(docked.y).toBe(WORK_AREA.y)
     expect(docked.y + docked.height).toBeLessThanOrEqual(WORK_AREA.y + WORK_AREA.height)
+  })
+})
+
+describe('clampPanelToWorkArea 拖拽后收回工作区', () => {
+  it('完整落在工作区内时原样返回坐标', () => {
+    const panel: Rect = { x: 760, y: 400, width: 360, height: 420 }
+    expect(clampPanelToWorkArea(panel, WORK_AREA)).toEqual(panel)
+  })
+
+  it('左侧和顶部越界时贴回工作区原点', () => {
+    const panel: Rect = { x: -120, y: -60, width: 360, height: 420 }
+    const clamped = clampPanelToWorkArea(panel, WORK_AREA)
+    expect(clamped.x).toBe(WORK_AREA.x)
+    expect(clamped.y).toBe(WORK_AREA.y)
+    expect(clamped.width).toBe(panel.width)
+    expect(clamped.height).toBe(panel.height)
+  })
+
+  it('右侧和底部越界时贴回工作区边界', () => {
+    const panel: Rect = { x: 1800, y: 900, width: 360, height: 420 }
+    const clamped = clampPanelToWorkArea(panel, WORK_AREA)
+    expect(clamped.x).toBe(WORK_AREA.x + WORK_AREA.width - panel.width)
+    expect(clamped.y).toBe(WORK_AREA.y + WORK_AREA.height - panel.height)
+  })
+
+  it('负数原点的副屏工作区按副屏边界钳制', () => {
+    const leftScreen: WorkArea = { x: -1920, y: -200, width: 1920, height: 1040 }
+    const panel: Rect = { x: -2400, y: 600, width: 360, height: 420 }
+    const clamped = clampPanelToWorkArea(panel, leftScreen)
+    expect(clamped.x).toBe(leftScreen.x)
+    expect(clamped.y).toBe(leftScreen.y + leftScreen.height - panel.height)
   })
 })

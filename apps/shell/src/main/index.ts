@@ -25,7 +25,7 @@ import {
   type OverlayLayoutResult,
   type Rect,
 } from './overlayLayout'
-import { dockPetUnderPanel } from './panelLayout'
+import { clampPanelToWorkArea, dockPetUnderPanel } from './panelLayout'
 import { PanelSession } from './panelSession'
 import {
   createPassThroughState,
@@ -103,6 +103,8 @@ interface PetWindow {
 interface PanelWindow {
   win: BrowserWindow
   state: PanelState
+  dragTimer: NodeJS.Timeout | null
+  dragOffset: Point | null
 }
 
 let pet: PetWindow | null = null
@@ -231,7 +233,14 @@ function requestIgnore(petWindow: PetWindow, ignore: boolean): void {
 function movePetTo(petWindow: PetWindow, position: Point): void {
   if (position.x === petWindow.baseRect.x && position.y === petWindow.baseRect.y) return
   petWindow.baseRect = { ...petWindow.baseRect, x: position.x, y: position.y }
-  if (!petWindow.win.isDestroyed()) petWindow.win.setPosition(position.x, position.y)
+  if (!petWindow.win.isDestroyed()) {
+    petWindow.win.setBounds({
+      x: position.x,
+      y: position.y,
+      width: petWindow.baseRect.width,
+      height: petWindow.baseRect.height,
+    })
+  }
 }
 
 function stopDrag(petWindow: PetWindow): void {
@@ -265,10 +274,14 @@ function persistPetPosition(petWindow: PetWindow): void {
 function createWindow(): void {
   const baseRect = initialBaseRect()
   const win = new BrowserWindow(
-    createPetWindowOptions({ x: baseRect.x, y: baseRect.y }, join(__dirname, '../preload/index.js'), {
-      width: baseRect.width,
-      height: baseRect.height,
-    }),
+    createPetWindowOptions(
+      { x: baseRect.x, y: baseRect.y },
+      join(__dirname, '../preload/index.js'),
+      {
+        width: baseRect.width,
+        height: baseRect.height,
+      },
+    ),
   )
 
   const petWindow: PetWindow = {
@@ -380,6 +393,48 @@ function createPanelBrowserWindow(rect: Rect): BrowserWindow {
   return win
 }
 
+function followMovedPanel(win: BrowserWindow, owned: PanelWindow, clamp: boolean): void {
+  if (win.isDestroyed() || panelWindow !== owned) return
+  const session = panelSession.current
+  if (session === null) return
+  const bounds = win.getBounds()
+  const area = workAreaForPoint({
+    x: bounds.x + bounds.width / 2,
+    y: bounds.y + bounds.height / 2,
+  })
+  let rect: Rect = {
+    x: bounds.x,
+    y: bounds.y,
+    width: session.panelRect.width,
+    height: session.panelRect.height,
+  }
+  if (clamp) {
+    const clamped = clampPanelToWorkArea(rect, area)
+    if (clamped.x !== bounds.x || clamped.y !== bounds.y) {
+      win.setBounds({ x: clamped.x, y: clamped.y, width: rect.width, height: rect.height })
+    }
+    rect = clamped
+  }
+  if (rect.x === session.panelRect.x && rect.y === session.panelRect.y) return
+  panelSession.setPanelRect(rect)
+  if (pet === null || pet.win.isDestroyed()) return
+  const docked = dockPetUnderPanel(
+    rect,
+    { width: pet.baseRect.width, height: pet.baseRect.height },
+    workAreaForPoint({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }),
+  )
+  panelSession.setPetRect(docked)
+  movePetTo(pet, { x: docked.x, y: docked.y })
+}
+
+function stopPanelDrag(owned: PanelWindow): void {
+  if (owned.dragTimer !== null) {
+    clearInterval(owned.dragTimer)
+    owned.dragTimer = null
+  }
+  owned.dragOffset = null
+}
+
 function sendPanelOpenState(open: boolean): void {
   if (pet === null || pet.win.isDestroyed()) return
   pet.win.webContents.send(IPC.panelState, { open } satisfies PetPanelState)
@@ -415,7 +470,7 @@ function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): voi
   }
 
   const win = createPanelBrowserWindow(result.session.panelRect)
-  const owned: PanelWindow = { win, state }
+  const owned: PanelWindow = { win, state, dragTimer: null, dragOffset: null }
   panelWindow = owned
 
   win.webContents.on('did-finish-load', () => {
@@ -429,6 +484,9 @@ function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): voi
     closePluginPanel({ restorePet: true })
   })
 
+  win.on('move', () => followMovedPanel(win, owned, false))
+  win.on('moved', () => followMovedPanel(win, owned, true))
+
   sendPanelOpenState(true)
   for (const event of panelSwitchEvents(null, state)) {
     pluginManager?.emitPanelEvent(event.pluginId, event.type, event.panelId)
@@ -439,7 +497,10 @@ function closePluginPanel(options: { restorePet: boolean }): Rectangle | null {
   const closed = panelSession.close()
   const owned = panelWindow
   panelWindow = null
-  if (owned !== null && !owned.win.isDestroyed()) owned.win.destroy()
+  if (owned !== null) {
+    stopPanelDrag(owned)
+    if (!owned.win.isDestroyed()) owned.win.destroy()
+  }
   if (closed === null) return null
 
   if (options.restorePet && pet !== null && !pet.win.isDestroyed()) {
@@ -629,11 +690,10 @@ ipcMain.on(IPC.dragStart, (event) => {
       y: petWindow.baseRect.height / 2,
     }
     const area = workAreaForPoint(point)
-    const pos = clampToWorkArea(
-      { x: point.x - offset.x, y: point.y - offset.y },
-      area,
-      { width: petWindow.baseRect.width, height: petWindow.baseRect.height },
-    )
+    const pos = clampToWorkArea({ x: point.x - offset.x, y: point.y - offset.y }, area, {
+      width: petWindow.baseRect.width,
+      height: petWindow.baseRect.height,
+    })
     movePetTo(petWindow, { x: Math.round(pos.x), y: Math.round(pos.y) })
   }, DRAG_POLL_MS)
 })
@@ -742,6 +802,42 @@ ipcMain.on(IPC.panelClose, (event) => {
   closePluginPanel({ restorePet: true })
 })
 
+ipcMain.on(IPC.panelDragStart, (event) => {
+  const owned = currentPanelWindow(event)
+  if (!owned || owned.dragTimer !== null) return
+  const win = owned.win
+  const cursor = screen.getCursorScreenPoint()
+  const bounds = win.getBounds()
+  const size = panelSession.current?.panelRect ?? bounds
+  owned.dragOffset = { x: cursor.x - bounds.x, y: cursor.y - bounds.y }
+  owned.dragTimer = setInterval(() => {
+    if (panelWindow !== owned || win.isDestroyed()) {
+      stopPanelDrag(owned)
+      return
+    }
+    const point = screen.getCursorScreenPoint()
+    const offset = owned.dragOffset ?? { x: size.width / 2, y: size.height / 2 }
+    const pos = clampToWorkArea(
+      { x: point.x - offset.x, y: point.y - offset.y },
+      workAreaForPoint(point),
+      { width: size.width, height: size.height },
+    )
+    win.setBounds({
+      x: Math.round(pos.x),
+      y: Math.round(pos.y),
+      width: size.width,
+      height: size.height,
+    })
+  }, DRAG_POLL_MS)
+})
+
+ipcMain.on(IPC.panelDragEnd, (event) => {
+  const owned = currentPanelWindow(event)
+  if (!owned) return
+  stopPanelDrag(owned)
+  followMovedPanel(owned.win, owned, true)
+})
+
 ipcMain.handle(IPC.panelGetState, (event) => {
   const owned = currentPanelWindow(event)
   return owned ? owned.state : null
@@ -836,11 +932,10 @@ function reflowPetIntoWorkArea(): void {
   if (panelSession.isOpen) closePluginPanel({ restorePet: true })
   const center = petCenter(pet)
   const area = workAreaForPoint(center)
-  const pos = clampToWorkArea(
-    { x: pet.baseRect.x, y: pet.baseRect.y },
-    area,
-    { width: pet.baseRect.width, height: pet.baseRect.height },
-  )
+  const pos = clampToWorkArea({ x: pet.baseRect.x, y: pet.baseRect.y }, area, {
+    width: pet.baseRect.width,
+    height: pet.baseRect.height,
+  })
   pet.baseRect = { ...pet.baseRect, x: Math.round(pos.x), y: Math.round(pos.y) }
   if (pet.overlay !== null) {
     resetOverlay(pet)

@@ -1,4 +1,12 @@
-import { Component, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import {
+  Component,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react'
 import type { PanelAvatarApi, PanelPluginsApi, PanelState } from '../../shared/ipc'
 
 const TOAST_DURATION_MS = 1800
@@ -69,6 +77,7 @@ export function PanelApp() {
   const [toastText, setToastText] = useState<string | null>(null)
   const [reloadSeq, setReloadSeq] = useState(0)
   const toastTimer = useRef<number | null>(null)
+  const dragging = useRef(false)
 
   const showToast = (message: string): void => {
     setToastText(message)
@@ -100,13 +109,23 @@ export function PanelApp() {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') panel.closePanel()
     }
+    const endDrag = (): void => {
+      if (!dragging.current) return
+      dragging.current = false
+      panel.endDrag()
+    }
     window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('mouseup', endDrag)
+    window.addEventListener('blur', endDrag)
     return () => {
       cancelled = true
       offState()
       offToast()
       offReload()
+      endDrag()
       window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('mouseup', endDrag)
+      window.removeEventListener('blur', endDrag)
       if (toastTimer.current !== null) {
         window.clearTimeout(toastTimer.current)
         toastTimer.current = null
@@ -154,6 +173,13 @@ export function PanelApp() {
   if (state === null) return null
 
   const close = (): void => window.petPanel.closePanel()
+  const startDrag = (event: ReactMouseEvent<HTMLElement>): void => {
+    if (event.button !== 0) return
+    const target = event.target
+    if (target instanceof Element && target.closest('button') !== null) return
+    dragging.current = true
+    window.petPanel.startDrag()
+  }
   const key = `${state.pluginId}:${state.panelId}:${reloadSeq}`
   const ready = loaded.key === key
   const Active = ready ? loaded.Component : null
@@ -162,7 +188,7 @@ export function PanelApp() {
   return (
     <div className="panel-root">
       <div className="panel-card">
-        <header className="panel-header">
+        <header className="panel-header" onMouseDown={startDrag}>
           <span className="panel-title">{state.title}</span>
           <button type="button" className="panel-close" aria-label="关闭面板" onClick={close}>
             ×

@@ -56,6 +56,29 @@ describe('PanelSession', () => {
     expect(session.close()).toBeNull()
   })
 
+  it('拖拽后同步 panelRect，关闭与替换时保留最新位置', () => {
+    const session = new PanelSession()
+    session.open(STATE_A, PET_RECT, WORK_AREA)
+    const moved: Rect = { x: 400, y: 200, width: 360, height: 420 }
+
+    session.setPanelRect(moved)
+
+    expect(session.current?.panelRect).toEqual(moved)
+
+    const replaced = session.open(STATE_B, PET_RECT, WORK_AREA)
+    expect(replaced.session.panelRect).toEqual(moved)
+
+    const closed = session.close()
+    expect(closed?.panelRect).toEqual(moved)
+  })
+
+  it('未打开面板时 setPanelRect 不产生会话', () => {
+    const session = new PanelSession()
+    session.setPanelRect({ x: 10, y: 10, width: 360, height: 420 })
+    expect(session.isOpen).toBe(false)
+    expect(session.current).toBeNull()
+  })
+
   it('关闭后重新打开重新计算布局', () => {
     const session = new PanelSession()
     session.open(STATE_A, PET_RECT, WORK_AREA)
