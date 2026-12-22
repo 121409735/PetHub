@@ -28,6 +28,12 @@ describe('parsePermission', () => {
       port: null,
     })
     expect(parsePermission('https://*')).toEqual({ scheme: 'https', host: '*', port: null })
+    expect(parsePermission('*://*:*')).toEqual({ scheme: '*', host: '*', port: 'any' })
+    expect(parsePermission('http://127.0.0.1:*')).toEqual({
+      scheme: 'http',
+      host: '127.0.0.1',
+      port: 'any',
+    })
     expect(parsePermission('HTTPS://API.Example.COM')).toEqual({
       scheme: 'https',
       host: 'api.example.com',
@@ -45,6 +51,7 @@ describe('parsePermission', () => {
     expect(parsePermission('https://example.com:0')).toBeNull()
     expect(parsePermission('https://example.com:99999')).toBeNull()
     expect(parsePermission('https://example.com:abc')).toBeNull()
+    expect(parsePermission('https://example.com:*x')).toBeNull()
     expect(parsePermission('https://*.')).toBeNull()
     expect(parsePermission('https://*example.com')).toBeNull()
     expect(parsePermission('https://a..example.com')).toBeNull()
@@ -88,6 +95,17 @@ describe('isHostAllowed', () => {
     expect(isHostAllowed(url('http://anything.test/'), ['https://*'])).toBe(false)
     expect(isHostAllowed(url('https://anything.test/'), ['*://*'])).toBe(true)
     expect(isHostAllowed(url('http://anything.test/'), ['*://*'])).toBe(true)
+    expect(isHostAllowed(url('http://127.0.0.1:3212/coffee'), ['*://*'])).toBe(false)
+  })
+
+  it('端口通配匹配任意端口', () => {
+    const perms = ['*://*:*']
+    expect(isHostAllowed(url('http://127.0.0.1:3212/coffee'), perms)).toBe(true)
+    expect(isHostAllowed(url('https://anything.test:8443/'), perms)).toBe(true)
+    expect(isHostAllowed(url('http://anything.test/'), perms)).toBe(true)
+    expect(isHostAllowed(url('file:///etc/passwd'), perms)).toBe(false)
+    expect(isHostAllowed(url('http://127.0.0.1:65535/'), ['http://127.0.0.1:*'])).toBe(true)
+    expect(isHostAllowed(url('https://127.0.0.1:3212/'), ['http://127.0.0.1:*'])).toBe(false)
   })
 
   it('忽略非法条目，非 http/https 协议一律拒绝', () => {

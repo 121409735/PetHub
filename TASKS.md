@@ -63,6 +63,16 @@
 - 013 完成备注：主进程环形缓冲上限 50，去重策略为**相邻去重**（与最新条目相同不新建）；自身 `writeText` 回贴只更新 `lastText` 不产生新条目；轮询 500ms、写入/轮询串行化避免竞态；持久化 `D:\Data\PetHub\clipboard-history.json`（读入时清洗非法/重复条目）；`pet.hotkey` 同名冲突（同插件/他插件）与注册失败（外部占用）均抛错且在插件管理器可见，不静默覆盖；面板关闭时按插件存储里的 `hotkey` 重注册，面板内可改快捷键（Electron accelerator 写法）；宠物收进托盘后快捷键经 `showPet()` 恢复窗口再拉面板；CDP 17/17（命令/快捷键拉面板、倒序+相邻去重、持久化、搜索、回贴原文并关面板、自定义快捷键生效与旧键释放、托盘隐藏后可用、自身回贴不产生条目）
 - 014 完成备注：Kit 新增 Input/Select/Switch/Tabs/Progress（点阵风 token + SSR 单测）；面板侧新增 `http.request` 能力（SDK `PanelHost.http` → preload `panelHttpRequest` → 主进程按面板所属插件 id 取 permissions 走 009 同一 httpService，域名确认弹窗复用、无旁路）；httpService 网络错误归一为可读中文（域名解析失败/连接被拒绝/连接被重置/建立连接超时/网络不可达/证书校验失败，保留原始错误码）；http-sender 插件（方法+URL+headers 增删改+JSON body+超时+记住填写开关、发送中进度条按超时逼近、响应状态徽标/耗时/字节/响应体与响应头 Tabs、2 万字符截断提示；表单快照存插件存储、脏数据清洗、IPC 包装前缀剥离）；CDP 14/14（确认弹窗后 POST 回显 200 与 body 往返、header 增删改参与请求、超时/连接拒绝/域名解析三种错误可读、500 显示状态码与响应体、重开面板保留填写）
 
+## M2.5 体验修整（014 反馈驱动）
+
+| # | 任务 | Blocked by | 状态 |
+|---|---|---|---|
+| [027](.scratch/pethub/tickets/027-面板可缩放与缩放适配.md) | 面板可缩放（抓手 + 插件声明尺寸 + 记忆）+ Ctrl 滚轮缩放 | 008, 014 | DONE |
+| [028](.scratch/pethub/tickets/028-http-sender全放行白名单.md) | http-sender 全放行白名单（工具插件语义） | 014 | DONE |
+
+- 027 完成备注：面板卡片右下角抓手 + 主进程光标轮询 setBounds（沿用拖窗模式），尺寸钳制 360×260 ~ 720×900 且不越工作区；插件可 `pet.ui.panel({ width, height })` 声明默认尺寸（loader 校验正数并取整）；优先级 记住 > 声明 > 360×420；`D:\Data\PetHub\panel-sizes.json` 按 `pluginId:panelId` 记忆，脏数据丢弃/钳制；替换面板尺寸不同时保留左上角重排并重新吸附宠物；Ctrl+滚轮经 IPC `setZoomFactor` 0.8~1.5（60ms 节流），新开面板重置回 1.0；偏差：透明窗 outer 尺寸比请求约多 4 DIP（沿用已知行为）；CDP 10/10
+- 028 完成备注：发现 `*://*` 不带端口只匹配默认端口（本地 3212 仍弹窗），httpPolicy 补端口通配语法 `*://*:*`（port='any'，兼容 IPv6），parsePermission/isHostAllowed 单测补全端口通配；http-sender 清单改 `["*://*:*"]` 后任意域名+端口不再弹确认；verify-http-sender 去掉弹窗步骤并补持久化等待（14/14），verify-panel-resize CDP 10/10
+
 ## 收尾（M2 → 首版验收）
 
 | # | 任务 | Blocked by | 状态 |
@@ -129,3 +139,4 @@
 | 2026-12-22 | 修复插件面板无法拖动：透明无边框窗原生 `-webkit-app-region` 拖动失效，改为面板标题栏 mousedown → preload IPC（panelDragStart/panelDragEnd）→ 主进程光标轮询 setBounds 移动；`move`/`moved` 实时同步 PanelSession.panelRect 与宠物吸附，松手后 `clampPanelToWorkArea` 收进工作区；顺带修复 Windows 150% 缩放下 `setPosition` 每次让透明窗宽度 +1 的漂移（统一改用带显式尺寸的 setBounds）；单测 39 文件 320 例、CDP+系统级鼠标拖拽实测两次位移精确且窗口尺寸稳定 |
 | 2026-12-22 | 013 剪贴板历史与全局快捷键完成：异步剪贴板轮询 + 环形缓冲（上限 50、相邻去重、自身写入不回灌）+ 磁盘持久化；`pet.hotkey` 冲突/失败报错进插件管理器；内置 clipboard-history（列表/搜索/回贴/删除/清空/快捷键可配）；面板关闭重注册、托盘隐藏后快捷键仍可用。单测 44 文件 345 例，CDP 17/17 全通过（曾有历史遗留的自定义快捷键 Shift+Q 干扰复测，脚本已改为显式重置并覆盖自定义快捷键用例） |
 | 2026-12-22 | 014 http-sender 完成：Kit 补 Input/Select/Switch/Tabs/Progress；面板开放 `http.request`（SDK PanelHost.http → IPC → 按所属插件 permissions 走 009 原有白名单与确认弹窗，无绕过）；httpService 错误归一为可读中文并保留原始码；内置 http-sender（表单/headers 编辑/发送态进度/响应视图与截断提示/填写记忆）。单测 45 文件 356 例，CDP 14/14 全通过 |
+| 2026-12-22 | 027 面板可缩放与 028 白名单修正：右下角抓手拖拽缩放（光标轮询 + 同步 PanelSession + 宠物吸附）、`pet.ui.panel({width,height})` 默认尺寸、panel-sizes.json 记忆、Ctrl+滚轮缩放 0.8~1.5（重开复位）；httpPolicy 补端口通配 `*://*:*`，http-sender 改全放行无弹窗。单测 46 文件 363 例；CDP verify-panel-resize 10/10、verify-http-sender 14/14 |

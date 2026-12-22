@@ -23,6 +23,8 @@ export interface NormalizedPanelRequest {
   panelId: string
   title?: string
   props: Record<string, unknown>
+  width?: number
+  height?: number
 }
 
 export interface PendingCommand {

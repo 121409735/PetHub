@@ -87,32 +87,6 @@ async function clickSend() {
   await evalPanel(`(async () => { ${clickByText('发送')} })()`)
 }
 
-async function allowDialogOnce() {
-  await sleep(1200)
-  sendKeys('shift+tab')
-  await sleep(150)
-  sendKeys('enter')
-  await sleep(400)
-}
-
-async function allowAndWait(expected, timeoutMs = 15000) {
-  const deadline = Date.now() + timeoutMs
-  let attempts = 0
-  while (Date.now() < deadline) {
-    const result = await evalPanel(readResult)
-    if (expected(result)) return result
-    const waited = timeoutMs - (deadline - Date.now())
-    if (waited > (attempts + 1) * 4000) {
-      attempts += 1
-      sendKeys('shift+tab')
-      await sleep(150)
-      sendKeys('enter')
-    }
-    await sleep(300)
-  }
-  return evalPanel(readResult)
-}
-
 const readResult = `(() => {
   const errorNode = document.querySelector('.panel-error')
   const areas = [...document.querySelectorAll('textarea')]
@@ -196,10 +170,9 @@ await sleep(400)
 
 await fillForm({ method: 'POST', url: `${ECHO}/echo`, body: '{"ping":1}', timeoutMs: 5000 })
 await clickSend()
-await allowDialogOnce()
-const echo = await allowAndWait((r) => r.badge !== null || r.error !== null)
+const echo = await waitResult((r) => r.badge !== null || r.error !== null)
 check(
-  '未声明域名确认后 POST 回显 200',
+  'POST 回显 200（全通配白名单，无确认弹窗）',
   echo.badge !== null &&
     echo.badge.startsWith('200') &&
     (echo.body ?? '').includes('"method":"POST"'),
@@ -264,8 +237,7 @@ check(
 
 await fillForm({ method: 'GET', url: 'http://127.0.0.1:39123', body: null, timeoutMs: 5000 })
 await clickSend()
-await allowDialogOnce()
-const refused = await allowAndWait((r) => r.error !== null)
+const refused = await waitResult((r) => r.error !== null, 10000)
 check(
   '连接被拒绝错误可读',
   (refused.error ?? '').includes('连接被拒绝'),
@@ -279,13 +251,14 @@ await fillForm({
   timeoutMs: 5000,
 })
 await clickSend()
-await allowDialogOnce()
-const dns = await allowAndWait((r) => r.error !== null)
+const dns = await waitResult((r) => r.error !== null, 10000)
 check(
   '域名解析失败错误可读',
   (dns.error ?? '').includes('域名解析失败'),
   (dns.error ?? '').slice(0, 80),
 )
+
+await sleep(900) // 等表单持久化去抖 600ms 落定
 
 async function closePanelQuiet() {
   try {

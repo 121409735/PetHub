@@ -3,7 +3,7 @@ export type HttpScheme = 'http' | 'https' | '*'
 export interface HttpRule {
   scheme: HttpScheme
   host: string
-  port: number | null
+  port: number | 'any' | null
 }
 
 const HOST_PATTERN = /^[a-z0-9.-]+$/
@@ -44,7 +44,9 @@ export function parsePermission(permission: string): HttpRule | null {
   if (authority === '' || /[/?#\s]/.test(authority)) return null
 
   let hostPart = authority
-  let port: number | null = null
+  let port: number | 'any' | null = null
+  const parsePortToken = (raw: string): number | 'any' | null =>
+    raw === '*' ? 'any' : parsePort(raw)
   if (authority.startsWith('[')) {
     const close = authority.indexOf(']')
     if (close < 0) return null
@@ -52,14 +54,14 @@ export function parsePermission(permission: string): HttpRule | null {
     const rest = authority.slice(close + 1)
     if (rest !== '') {
       if (!rest.startsWith(':')) return null
-      port = parsePort(rest.slice(1))
+      port = parsePortToken(rest.slice(1))
       if (port === null) return null
     }
   } else {
     const colon = authority.lastIndexOf(':')
     if (colon >= 0) {
       hostPart = authority.slice(0, colon)
-      port = parsePort(authority.slice(colon + 1))
+      port = parsePortToken(authority.slice(colon + 1))
       if (port === null) return null
     }
   }
@@ -101,8 +103,10 @@ export function isHostAllowed(url: URL, permissions: readonly string[]): boolean
     const rule = parsePermission(permission)
     if (rule === null) continue
     if (rule.scheme !== '*' && rule.scheme !== scheme) continue
-    const expectedPort = rule.port === null ? defaultPort(scheme) : rule.port
-    if (expectedPort !== port) continue
+    if (rule.port !== 'any') {
+      const expectedPort = rule.port === null ? defaultPort(scheme) : rule.port
+      if (expectedPort !== port) continue
+    }
     if (matchesHost(rule.host, hostname)) return true
   }
   return false

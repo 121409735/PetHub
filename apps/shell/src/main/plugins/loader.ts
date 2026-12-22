@@ -163,7 +163,23 @@ function normalizePanelRequest(pluginId: string, request: unknown): NormalizedPa
     }
   }
   const title = typeof raw.title === 'string' ? raw.title.trim() : ''
-  return { panelId: id, ...(title !== '' ? { title } : {}), props }
+  const width = normalizePanelDimension(raw.width, 'width')
+  const height = normalizePanelDimension(raw.height, 'height')
+  return {
+    panelId: id,
+    ...(title !== '' ? { title } : {}),
+    props,
+    ...(width !== undefined ? { width } : {}),
+    ...(height !== undefined ? { height } : {}),
+  }
+}
+
+function normalizePanelDimension(value: unknown, field: 'width' | 'height'): number | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new Error(`pet.ui.panel 的 ${field} 必须是正数`)
+  }
+  return Math.round(value)
 }
 
 function requireMessage(message: unknown, api: string): string {

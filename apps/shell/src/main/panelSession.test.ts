@@ -35,13 +35,32 @@ describe('PanelSession', () => {
     session.open(STATE_A, PET_RECT, WORK_AREA)
     const first = session.current
 
-    const result = session.open(STATE_B, PET_RECT, WORK_AREA, { width: 200, height: 200 })
+    const result = session.open(STATE_B, PET_RECT, WORK_AREA)
 
     expect(result.kind).toBe('replaced')
     expect(result.session.current).toEqual(STATE_B)
     expect(result.session.prePanelRect).toEqual(PET_RECT)
     expect(result.session.panelRect).toEqual(first?.panelRect)
     expect(result.session.petRect).toEqual(first?.petRect)
+    expect(result.kind === 'replaced' && result.layout).toBeUndefined()
+  })
+
+  it('替换面板尺寸不同时保留左上角、钳制进工作区并重新吸附宠物', () => {
+    const session = new PanelSession()
+    session.open(STATE_A, PET_RECT, WORK_AREA)
+    const first = session.current
+
+    const result = session.open(STATE_B, PET_RECT, WORK_AREA, { width: 520, height: 600 })
+
+    expect(result.kind).toBe('replaced')
+    if (result.kind !== 'replaced') return
+    expect(result.layout).toEqual({
+      panel: { x: 1400, y: 440, width: 520, height: 600 },
+      pet: { x: 1596, y: 320, width: 128, height: 128 },
+    })
+    expect(result.session.panelRect).toEqual(result.layout?.panel)
+    expect(result.session.petRect).toEqual(result.layout?.pet)
+    expect(result.session.panelRect.x).not.toBe(first?.panelRect.x)
   })
 
   it('关闭返回会话信息并清空，二次关闭返回 null', () => {

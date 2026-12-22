@@ -31,6 +31,15 @@ import {
 import { clampPanelToWorkArea, dockPetUnderPanel } from './panelLayout'
 import { PanelSession } from './panelSession'
 import {
+  clampPanelSize,
+  clampPanelZoom,
+  loadPanelSizes,
+  panelSizeKey,
+  resolvePanelSize,
+  savePanelSize,
+  type PanelSizeMap,
+} from './panelSizes'
+import {
   createPassThroughState,
   flushPassThrough,
   forcePassThrough,
@@ -53,6 +62,7 @@ import {
   BUBBLE_SIZE,
   contextMenuSize,
   IPC,
+  PANEL_MIN_SIZE,
   type AvatarChangedEvent,
   type AvatarState,
   type OverlayKind,
@@ -72,6 +82,7 @@ const PLUGIN_STATE_PATH = join(APP_DATA_DIR, 'plugin-state.json')
 const AVATAR_DIR = join(APP_DATA_DIR, 'avatars')
 const AVATAR_STATE_PATH = join(APP_DATA_DIR, 'avatar-state.json')
 const CLIPBOARD_HISTORY_PATH = join(APP_DATA_DIR, 'clipboard-history.json')
+const PANEL_SIZES_PATH = join(APP_DATA_DIR, 'panel-sizes.json')
 const CLIPBOARD_POLL_MS = 500
 const DRAG_POLL_MS = 16
 const MENU_ACTIONS = ['about', 'hide', 'quit'] as const
@@ -111,11 +122,13 @@ interface PanelWindow {
   state: PanelState
   dragTimer: NodeJS.Timeout | null
   dragOffset: Point | null
+  resizeTimer: NodeJS.Timeout | null
 }
 
 let pet: PetWindow | null = null
 let panelWindow: PanelWindow | null = null
 const panelSession = new PanelSession()
+let panelSizes: PanelSizeMap = {}
 let tray: Tray | null = null
 let hiddenToTray = false
 let isQuitting = false
@@ -422,6 +435,25 @@ function followMovedPanel(win: BrowserWindow, owned: PanelWindow, clamp: boolean
     rect = clamped
   }
   if (rect.x === session.panelRect.x && rect.y === session.panelRect.y) return
+  syncPanelRect(rect)
+}
+
+function stopPanelDrag(owned: PanelWindow): void {
+  if (owned.dragTimer !== null) {
+    clearInterval(owned.dragTimer)
+    owned.dragTimer = null
+  }
+  owned.dragOffset = null
+}
+
+function stopPanelResize(owned: PanelWindow): void {
+  if (owned.resizeTimer !== null) {
+    clearInterval(owned.resizeTimer)
+    owned.resizeTimer = null
+  }
+}
+
+function syncPanelRect(rect: Rect): void {
   panelSession.setPanelRect(rect)
   if (pet === null || pet.win.isDestroyed()) return
   const docked = dockPetUnderPanel(
@@ -433,12 +465,21 @@ function followMovedPanel(win: BrowserWindow, owned: PanelWindow, clamp: boolean
   movePetTo(pet, { x: docked.x, y: docked.y })
 }
 
-function stopPanelDrag(owned: PanelWindow): void {
-  if (owned.dragTimer !== null) {
-    clearInterval(owned.dragTimer)
-    owned.dragTimer = null
+function applyPanelResize(owned: PanelWindow, rect: Rect): void {
+  const win = owned.win
+  if (win.isDestroyed() || panelWindow !== owned) return
+  const current = panelSession.current?.panelRect
+  if (
+    current !== undefined &&
+    current.x === rect.x &&
+    current.y === rect.y &&
+    current.width === rect.width &&
+    current.height === rect.height
+  ) {
+    return
   }
-  owned.dragOffset = null
+  win.setBounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height })
+  syncPanelRect(rect)
 }
 
 function sendPanelOpenState(open: boolean): void {
@@ -456,11 +497,16 @@ function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): voi
     title: request.title ?? pluginId,
     props: request.props,
   }
+  const size = resolvePanelSize(request, panelSizes[panelSizeKey(pluginId, request.panelId)])
 
   if (panelWindow !== null && !panelWindow.win.isDestroyed()) {
     const previous = panelWindow.state
-    panelSession.open(state, pet.baseRect, workAreaForPoint(petCenter(pet)))
+    const result = panelSession.open(state, pet.baseRect, workAreaForPoint(petCenter(pet)), size)
     panelWindow.state = state
+    if (result.kind === 'replaced' && result.layout !== undefined) {
+      panelWindow.win.setBounds(result.layout.panel)
+      syncPanelRect(result.layout.panel)
+    }
     panelWindow.win.webContents.send(IPC.panelStateEvent, state)
     for (const event of panelSwitchEvents(previous, state)) {
       pluginManager?.emitPanelEvent(event.pluginId, event.type, event.panelId)
@@ -472,17 +518,24 @@ function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): voi
     panelSession.close()
   }
 
-  const result = panelSession.open(state, pet.baseRect, workAreaForPoint(petCenter(pet)))
+  const result = panelSession.open(state, pet.baseRect, workAreaForPoint(petCenter(pet)), size)
   if (result.kind === 'opened') {
     movePetTo(pet, { x: result.layout.pet.x, y: result.layout.pet.y })
   }
 
   const win = createPanelBrowserWindow(result.session.panelRect)
-  const owned: PanelWindow = { win, state, dragTimer: null, dragOffset: null }
+  const owned: PanelWindow = {
+    win,
+    state,
+    dragTimer: null,
+    dragOffset: null,
+    resizeTimer: null,
+  }
   panelWindow = owned
 
   win.webContents.on('did-finish-load', () => {
     if (!win.isDestroyed() && panelWindow === owned) {
+      win.webContents.setZoomFactor(1)
       win.webContents.send(IPC.panelStateEvent, owned.state)
     }
   })
@@ -507,6 +560,7 @@ function closePluginPanel(options: { restorePet: boolean }): Rectangle | null {
   panelWindow = null
   if (owned !== null) {
     stopPanelDrag(owned)
+    stopPanelResize(owned)
     if (!owned.win.isDestroyed()) owned.win.destroy()
   }
   if (closed === null) return null
@@ -846,6 +900,58 @@ ipcMain.on(IPC.panelDragEnd, (event) => {
   followMovedPanel(owned.win, owned, true)
 })
 
+ipcMain.on(IPC.panelResizeStart, (event) => {
+  const owned = currentPanelWindow(event)
+  if (!owned || owned.resizeTimer !== null) return
+  const win = owned.win
+  const origin = screen.getCursorScreenPoint()
+  const anchor = win.getBounds()
+  owned.resizeTimer = setInterval(() => {
+    if (panelWindow !== owned || win.isDestroyed()) {
+      stopPanelResize(owned)
+      return
+    }
+    const point = screen.getCursorScreenPoint()
+    const area = workAreaForPoint({
+      x: anchor.x + anchor.width / 2,
+      y: anchor.y + anchor.height / 2,
+    })
+    const wanted = clampPanelSize({
+      width: anchor.width + (point.x - origin.x),
+      height: anchor.height + (point.y - origin.y),
+    })
+    applyPanelResize(owned, {
+      x: anchor.x,
+      y: anchor.y,
+      width: Math.min(wanted.width, Math.max(PANEL_MIN_SIZE.width, area.x + area.width - anchor.x)),
+      height: Math.min(
+        wanted.height,
+        Math.max(PANEL_MIN_SIZE.height, area.y + area.height - anchor.y),
+      ),
+    })
+  }, DRAG_POLL_MS)
+})
+
+ipcMain.on(IPC.panelResizeEnd, (event) => {
+  const owned = currentPanelWindow(event)
+  if (!owned) return
+  stopPanelResize(owned)
+  const session = panelSession.current
+  if (session === null) return
+  const key = panelSizeKey(owned.state.pluginId, owned.state.panelId)
+  const size = { width: session.panelRect.width, height: session.panelRect.height }
+  panelSizes[key] = size
+  savePanelSize(PANEL_SIZES_PATH, key, size)
+})
+
+ipcMain.on(IPC.panelZoom, (event, delta: unknown) => {
+  const owned = currentPanelWindow(event)
+  if (!owned || owned.win.isDestroyed()) return
+  if (typeof delta !== 'number' || !Number.isFinite(delta)) return
+  const contents = owned.win.webContents
+  contents.setZoomFactor(clampPanelZoom(contents.getZoomFactor(), delta))
+})
+
 ipcMain.handle(IPC.panelGetState, (event) => {
   const owned = currentPanelWindow(event)
   return owned ? owned.state : null
@@ -1007,6 +1113,7 @@ function registerAvatarProtocol(): void {
 
 void app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
+  panelSizes = loadPanelSizes(PANEL_SIZES_PATH)
   registerPanelProtocol()
   registerAvatarProtocol()
   createTray()

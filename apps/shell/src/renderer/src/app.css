@@ -167,6 +167,7 @@ button.pet-menu__item:hover {
 }
 
 .panel-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -177,6 +178,28 @@ button.pet-menu__item:hover {
   border-radius: var(--pet-radius);
   box-sizing: border-box;
   box-shadow: var(--pet-shadow);
+}
+
+.panel-resize-grip {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  opacity: 0.55;
+  background: linear-gradient(
+    135deg,
+    transparent 0 58%,
+    var(--pet-line-strong) 58% 64%,
+    transparent 64% 74%,
+    var(--pet-line-strong) 74% 80%,
+    transparent 80%
+  );
+}
+
+.panel-resize-grip:hover {
+  opacity: 0.95;
 }
 
 .panel-header {

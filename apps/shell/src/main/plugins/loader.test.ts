@@ -136,6 +136,8 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
     expect(registry.menuCommands()).toEqual([
       { id: 'panel-demo:0', pluginId: 'panel-demo', label: '打开面板', icon: 'panel' },
       { id: 'panel-demo:1', pluginId: 'panel-demo', label: '提示', icon: 'panel' },
+      { id: 'panel-demo:2', pluginId: 'panel-demo', label: '带尺寸面板', icon: 'panel' },
+      { id: 'panel-demo:3', pluginId: 'panel-demo', label: '坏尺寸', icon: 'panel' },
     ])
     expect(existsSync(join(buildDir, 'panel-demo', 'index.cjs'))).toBe(true)
     const panelOutfile = join(buildDir, 'panel-demo', 'panel.js')
@@ -146,10 +148,16 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
 
     registry.findCommand('panel-demo:0')?.run()
     registry.findCommand('panel-demo:1')?.run()
+    registry.findCommand('panel-demo:2')?.run()
+    expect(() => registry.findCommand('panel-demo:3')?.run()).toThrow('width 必须是正数')
     expect(opened).toEqual([
       {
         pluginId: 'panel-demo',
         request: { panelId: 'main', title: 'Demo', props: { value: 1 } },
+      },
+      {
+        pluginId: 'panel-demo',
+        request: { panelId: 'sized', props: {}, width: 520, height: 600 },
       },
     ])
     expect(toasted).toEqual([{ pluginId: 'panel-demo', message: '你好' }])

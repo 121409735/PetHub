@@ -4,6 +4,10 @@ export const PET_SIZE = 128
 export const BUBBLE_SIZE = { width: 160, height: 44 } as const
 export const CONTEXT_MENU_SIZE = { width: 176, height: 156 } as const
 export const PANEL_SIZE = { width: 360, height: 420 } as const
+export const PANEL_MIN_SIZE = { width: 360, height: 260 } as const
+export const PANEL_MAX_SIZE = { width: 720, height: 900 } as const
+export const PANEL_MIN_ZOOM = 0.8
+export const PANEL_MAX_ZOOM = 1.5
 
 export interface Point {
   x: number
@@ -149,6 +153,9 @@ export const IPC = {
   panelClose: 'pet:panel-close',
   panelDragStart: 'pet:panel-drag-start',
   panelDragEnd: 'pet:panel-drag-end',
+  panelResizeStart: 'pet:panel-resize-start',
+  panelResizeEnd: 'pet:panel-resize-end',
+  panelZoom: 'pet:panel-zoom',
   toast: 'pet:ui-toast',
   say: 'pet:say',
   panelClipboardWrite: 'pet:panel-clipboard-write',
@@ -237,6 +244,9 @@ export interface PetPanelApi {
   closePanel(): void
   startDrag(): void
   endDrag(): void
+  startResize(): void
+  endResize(): void
+  zoom(delta: number): void
   onToast(listener: (message: string) => void): () => void
   onReload(listener: () => void): () => void
   writeClipboard(text: string): Promise<void>

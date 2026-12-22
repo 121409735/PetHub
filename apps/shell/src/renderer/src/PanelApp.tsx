@@ -94,6 +94,8 @@ export function PanelApp() {
   const [reloadSeq, setReloadSeq] = useState(0)
   const toastTimer = useRef<number | null>(null)
   const dragging = useRef(false)
+  const resizing = useRef(false)
+  const lastWheelAt = useRef(0)
 
   const showToast = (message: string): void => {
     setToastText(message)
@@ -130,18 +132,37 @@ export function PanelApp() {
       dragging.current = false
       panel.endDrag()
     }
+    const endResize = (): void => {
+      if (!resizing.current) return
+      resizing.current = false
+      panel.endResize()
+    }
+    const releasePointers = (): void => {
+      endDrag()
+      endResize()
+    }
+    const onWheel = (event: WheelEvent): void => {
+      if (!event.ctrlKey) return
+      event.preventDefault()
+      const now = performance.now()
+      if (now - lastWheelAt.current < 60) return
+      lastWheelAt.current = now
+      panel.zoom(event.deltaY < 0 ? 0.1 : -0.1)
+    }
     window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('mouseup', endDrag)
-    window.addEventListener('blur', endDrag)
+    window.addEventListener('mouseup', releasePointers)
+    window.addEventListener('blur', releasePointers)
+    window.addEventListener('wheel', onWheel, { passive: false })
     return () => {
       cancelled = true
       offState()
       offToast()
       offReload()
-      endDrag()
+      releasePointers()
       window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('mouseup', endDrag)
-      window.removeEventListener('blur', endDrag)
+      window.removeEventListener('mouseup', releasePointers)
+      window.removeEventListener('blur', releasePointers)
+      window.removeEventListener('wheel', onWheel)
       if (toastTimer.current !== null) {
         window.clearTimeout(toastTimer.current)
         toastTimer.current = null
@@ -196,6 +217,13 @@ export function PanelApp() {
     dragging.current = true
     window.petPanel.startDrag()
   }
+  const startResize = (event: ReactMouseEvent<HTMLElement>): void => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    resizing.current = true
+    window.petPanel.startResize()
+  }
   const key = `${state.pluginId}:${state.panelId}:${reloadSeq}`
   const ready = loaded.key === key
   const Active = ready ? loaded.Component : null
@@ -240,6 +268,12 @@ export function PanelApp() {
             <div className="panel-loading">加载中…</div>
           )}
         </div>
+        <div
+          className="panel-resize-grip"
+          role="separator"
+          aria-label="拖动调整面板大小"
+          onMouseDown={startResize}
+        />
       </div>
       {toastText !== null && <div className="panel-toast">{toastText}</div>}
     </div>

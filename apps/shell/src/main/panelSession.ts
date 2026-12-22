@@ -1,6 +1,11 @@
 import { PANEL_SIZE, type PanelState, type Size } from '../shared/ipc'
 import type { Rect } from './overlayLayout'
-import { layoutPanelForPet, type PanelLayoutResult } from './panelLayout'
+import {
+  clampPanelToWorkArea,
+  dockPetUnderPanel,
+  layoutPanelForPet,
+  type PanelLayoutResult,
+} from './panelLayout'
 import type { WorkArea } from './placement'
 
 export interface PanelSessionState {
@@ -12,7 +17,7 @@ export interface PanelSessionState {
 
 export type PanelOpenResult =
   | { kind: 'opened'; layout: PanelLayoutResult; session: PanelSessionState }
-  | { kind: 'replaced'; session: PanelSessionState }
+  | { kind: 'replaced'; session: PanelSessionState; layout?: PanelLayoutResult }
 
 export class PanelSession {
   private state: PanelSessionState | null = null
@@ -32,9 +37,32 @@ export class PanelSession {
     panelSize: Size = PANEL_SIZE,
   ): PanelOpenResult {
     if (this.state !== null) {
-      const session: PanelSessionState = { ...this.state, current: state }
+      const previous = this.state
+      if (
+        panelSize.width === previous.panelRect.width &&
+        panelSize.height === previous.panelRect.height
+      ) {
+        const session: PanelSessionState = { ...previous, current: state }
+        this.state = session
+        return { kind: 'replaced', session }
+      }
+      const panel = clampPanelToWorkArea(
+        { ...previous.panelRect, width: panelSize.width, height: panelSize.height },
+        workArea,
+      )
+      const pet = dockPetUnderPanel(
+        panel,
+        { width: previous.petRect.width, height: previous.petRect.height },
+        workArea,
+      )
+      const session: PanelSessionState = {
+        ...previous,
+        current: state,
+        panelRect: panel,
+        petRect: pet,
+      }
       this.state = session
-      return { kind: 'replaced', session }
+      return { kind: 'replaced', session, layout: { panel, pet } }
     }
     const layout = layoutPanelForPet(petRect, panelSize, workArea)
     const session: PanelSessionState = {
