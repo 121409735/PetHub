@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { PALETTE, decodePng, parseHex } from './pet-sheet-lib.mjs'
+import { listSkinIds, loadSkinMeta, skinOutDir, skinPosesDir } from './pet-skin-lib.mjs'
 
 const DEFAULT_DIR = new URL(
   '../apps/shell/src/renderer/src/assets/avatars/builtin-atlas/',
@@ -7,8 +8,8 @@ const DEFAULT_DIR = new URL(
 )
 const CATALOG_URL = new URL('../assets/pet/actions.json', import.meta.url)
 const POSES_URL = new URL('../assets/pet/poses/', import.meta.url)
+const catalog = JSON.parse(readFileSync(CATALOG_URL, 'utf8'))
 
-const PALETTE_KEYS = new Set(PALETTE.map((hex) => parseHex(hex).join(',')))
 const ALPHA_THRESHOLD = 16
 const MIN_OPAQUE_PIXELS = 400
 const MAX_ANCHOR_DX = 4
@@ -39,9 +40,22 @@ function frameStats(img, slot, frameWidth, frameHeight, columns, rows) {
   return { count, minX, maxX, maxY, colors }
 }
 
-export function checkPetAtlas(dir = DEFAULT_DIR) {
+function dirToUrl(dir) {
+  if (dir instanceof URL) return dir
+  const normalized = String(dir).replace(/\\/g, '/').replace(/\/+$/, '')
+  return new URL(`file:///${normalized}/`)
+}
+
+export function checkPetAtlas(dir = DEFAULT_DIR, options = {}) {
+  const palette = options.palette ?? PALETTE
+  const paletteKeys = new Set(palette.map((hex) => parseHex(hex).join(',')))
+  const posesDir = options.posesDir ?? POSES_URL
+  const posesLabel = options.posesLabel ?? 'assets/pet/poses'
+  const partial = options.partial === true
   const issues = []
-  const base = dir instanceof URL ? dir : new URL(`file:///${String(dir).replace(/\\/g, '/')}/`)
+  const pending = []
+  const missingSlots = new Set()
+  const base = dirToUrl(dir)
   const read = (name) => JSON.parse(readFileSync(new URL(name, base), 'utf8'))
   const manifest = read('avatar.json')
   const atlas = read('pet-atlas.json')
@@ -96,7 +110,6 @@ export function checkPetAtlas(dir = DEFAULT_DIR) {
 
   let actionCount = 0
   try {
-    const catalog = JSON.parse(readFileSync(CATALOG_URL, 'utf8'))
     if (catalog.schemaVersion !== 1) issues.push('actions.json 的 schemaVersion 必须为 1')
     const types = catalog.types ?? {}
     const sheetMeta = catalog.sheet ?? {}
@@ -127,10 +140,19 @@ export function checkPetAtlas(dir = DEFAULT_DIR) {
         issues.push(`actions.json 姿态槽位 ${pose.slot} 缺少文件`)
         continue
       }
+      let exists = true
       try {
-        readFileSync(new URL(pose.file, POSES_URL))
+        readFileSync(new URL(pose.file, posesDir))
       } catch {
-        issues.push(`姿态文件不存在：assets/pet/poses/${pose.file}`)
+        exists = false
+      }
+      if (!exists) {
+        if (partial) {
+          if (!pending.includes(pose.file)) pending.push(pose.file)
+          missingSlots.add(pose.slot)
+        } else {
+          issues.push(`姿态文件不存在：${posesLabel}/${pose.file}`)
+        }
       }
     }
 
@@ -208,6 +230,7 @@ export function checkPetAtlas(dir = DEFAULT_DIR) {
 
   const allColors = new Set()
   for (const slot of [...used].sort((a, b) => a - b)) {
+    if (missingSlots.has(slot)) continue
     const stats = frameStats(img, slot, frameWidth, frameHeight, columns, rows)
     if (stats === null) continue
     if (stats.count < MIN_OPAQUE_PIXELS) {
@@ -228,25 +251,63 @@ export function checkPetAtlas(dir = DEFAULT_DIR) {
     }
   }
 
-  const foreign = [...allColors].filter((color) => !PALETTE_KEYS.has(color))
+  const foreign = [...allColors].filter((color) => !paletteKeys.has(color))
   if (foreign.length > 0) {
     issues.push(`存在 ${foreign.length} 种色板外颜色：${foreign.slice(0, 5).join(' / ')}`)
   }
-  if (allColors.size > PALETTE.length) {
-    issues.push(`用色 ${allColors.size} 超过色板上限 ${PALETTE.length}`)
+  if (allColors.size > palette.length) {
+    issues.push(`用色 ${allColors.size} 超过色板上限 ${palette.length}`)
   }
 
   return {
     ok: issues.length === 0,
     issues,
+    partial,
+    pending,
     framesUsed: [...used].sort((a, b) => a - b),
     animations: animations.length,
     actions: actionCount,
     colors: allColors.size,
-    palette: PALETTE.length,
+    palette: palette.length,
     sheet: { width: img.width, height: img.height, frameWidth, frameHeight, columns, rows },
     anchor,
   }
+}
+
+function skinCheck(id, forcePartial) {
+  const meta = loadSkinMeta(id)
+  const posesDir = skinPosesDir(id)
+  const missing = (catalog.poses ?? []).filter(
+    (pose) => !existsSync(`${posesDir}/${pose.file}`),
+  ).length
+  const dir = skinOutDir(id)
+  if (!existsSync(`${dir}/avatar.json`)) {
+    throw new Error(`皮肤 ${id} 尚未构建，请先运行 npm run build:skins（缺少 ${dir}/avatar.json）`)
+  }
+  return checkPetAtlas(dir, {
+    palette: meta.palette,
+    posesDir: new URL(`file:///${posesDir.replace(/\\/g, '/').replace(/\/+$/, '')}/`),
+    posesLabel: `assets/pet/skins/${id}/poses`,
+    partial: forcePartial || missing > 0,
+  })
+}
+
+function parseCliArgs(argv) {
+  const args = { skin: null, allSkins: false, partial: false }
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]
+    if (arg === '--skin') {
+      args.skin = argv[i + 1] ?? null
+      i += 1
+    } else if (arg === '--all-skins') {
+      args.allSkins = true
+    } else if (arg === '--partial') {
+      args.partial = true
+    } else {
+      throw new Error(`未知参数：${arg}（可用：--skin <id> / --all-skins / --partial）`)
+    }
+  }
+  return args
 }
 
 function realpathSafe(url) {
@@ -260,7 +321,26 @@ const isCli =
     .toLowerCase() === process.argv[1].replace(/\\/g, '/').toLowerCase()
 
 if (isCli) {
-  const report = checkPetAtlas()
-  console.log(JSON.stringify(report, null, 2))
-  process.exitCode = report.ok ? 0 : 1
+  const args = parseCliArgs(process.argv.slice(2))
+  if (args.allSkins) {
+    const ids = listSkinIds()
+    if (ids.length === 0) throw new Error('assets/pet/skins/ 下没有皮肤')
+    const reports = {}
+    let ok = true
+    for (const id of ids) {
+      const report = skinCheck(id, args.partial)
+      reports[id] = report
+      if (!report.ok) ok = false
+    }
+    console.log(JSON.stringify(reports, null, 2))
+    process.exitCode = ok ? 0 : 1
+  } else if (args.skin !== null) {
+    const report = skinCheck(args.skin, args.partial)
+    console.log(JSON.stringify(report, null, 2))
+    process.exitCode = report.ok ? 0 : 1
+  } else {
+    const report = checkPetAtlas()
+    console.log(JSON.stringify(report, null, 2))
+    process.exitCode = report.ok ? 0 : 1
+  }
 }

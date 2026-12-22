@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AVATAR_ACTION_CATALOG, AVATAR_ACTION_TYPES } from '@pet/plugin-sdk'
 import { checkPetAtlas } from '../../../../../../scripts/check-pet-atlas.mjs'
+import { listSkinIds, loadSkinMeta } from '../../../../../../scripts/pet-skin-lib.mjs'
 import actionsJson from '../../../../../../assets/pet/actions.json'
 import { AVATAR_ACTIONS } from '../../../shared/avatar'
 import atlasJson from '../assets/avatars/builtin-atlas/pet-atlas.json'
@@ -70,6 +71,23 @@ describe('内置图集完整性校验', () => {
       })
       const expectedDuration = (action.animation.frames.length * 1000) / action.animation.fps
       expect(Math.abs((info?.durationMs ?? 0) - expectedDuration)).toBeLessThanOrEqual(2)
+    }
+  })
+})
+
+describe('职业皮肤生产源校验', () => {
+  it('4 套皮肤 skin.json 合法且均为 12 色色板', () => {
+    const ids = listSkinIds()
+    expect(ids).toEqual(['pro-education', 'pro-medical', 'pro-office', 'pro-tech'])
+    for (const id of ids) {
+      const meta = loadSkinMeta(id)
+      expect(meta.id).toBe(id)
+      expect(meta.name.trim()).not.toBe('')
+      expect(meta.version).toMatch(/^\d+\.\d+\.\d+$/)
+      expect(meta.palette).toHaveLength(12)
+      expect(new Set(meta.palette).size).toBe(12)
+      expect(meta.palette).toContain('#2e2a5a')
+      expect(meta.palette).toContain('#ffffff')
     }
   })
 })

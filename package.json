@@ -20,10 +20,12 @@
     "postinstall": "node scripts/postinstall.mjs",
     "new-plugin": "node scripts/create-plugin.mjs",
     "build:pet-sheet": "node scripts/build-pet-sheet.mjs",
+    "build:skins": "node scripts/build-pet-sheet.mjs --all-skins",
     "build:icon": "node scripts/build-icon.mjs",
     "build:tray-icon": "node scripts/build-tray-icon.mjs",
     "build:installer": "node scripts/build-installer.mjs",
-    "check:atlas": "node scripts/check-pet-atlas.mjs"
+    "check:atlas": "node scripts/check-pet-atlas.mjs",
+    "check:skins": "node scripts/check-pet-atlas.mjs --all-skins"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
