@@ -116,6 +116,18 @@ export type AvatarAction =
   | 'work'
   | 'lie'
   | 'walk'
+  | 'eat'
+  | 'drink'
+  | 'cook'
+  | 'read'
+  | 'write'
+  | 'listenMusic'
+  | 'playGame'
+  | 'think'
+  | 'celebrate'
+  | 'heart'
+  | 'wave'
+  | 'yawn'
 
 export interface AvatarSize {
   width: number

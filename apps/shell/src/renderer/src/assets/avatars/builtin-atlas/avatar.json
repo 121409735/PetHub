@@ -19,6 +19,18 @@
     "drag": "drag",
     "work": "work",
     "lie": "lie",
-    "walk": "walk"
+    "walk": "walk",
+    "eat": "eat",
+    "drink": "drink",
+    "cook": "cook",
+    "read": "read",
+    "write": "write",
+    "listenMusic": "listenMusic",
+    "playGame": "playGame",
+    "think": "think",
+    "celebrate": "celebrate",
+    "heart": "heart",
+    "wave": "wave",
+    "yawn": "yawn"
   }
 }

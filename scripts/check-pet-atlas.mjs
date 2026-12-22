@@ -5,6 +5,8 @@ const DEFAULT_DIR = new URL(
   '../apps/shell/src/renderer/src/assets/avatars/builtin-atlas/',
   import.meta.url,
 )
+const CATALOG_URL = new URL('../assets/pet/actions.json', import.meta.url)
+const POSES_URL = new URL('../assets/pet/poses/', import.meta.url)
 
 const PALETTE_KEYS = new Set(PALETTE.map((hex) => parseHex(hex).join(',')))
 const ALPHA_THRESHOLD = 16
@@ -92,6 +94,118 @@ export function checkPetAtlas(dir = DEFAULT_DIR) {
     }
   }
 
+  let actionCount = 0
+  try {
+    const catalog = JSON.parse(readFileSync(CATALOG_URL, 'utf8'))
+    if (catalog.schemaVersion !== 1) issues.push('actions.json 的 schemaVersion 必须为 1')
+    const types = catalog.types ?? {}
+    const sheetMeta = catalog.sheet ?? {}
+    if (sheetMeta.columns !== columns) {
+      issues.push(
+        `actions.json sheet.columns(${sheetMeta.columns}) 与图集 columns(${columns}) 不一致`,
+      )
+    }
+    if (sheetMeta.rows !== rows) {
+      issues.push(`actions.json sheet.rows(${sheetMeta.rows}) 与图集行数(${rows}) 不一致`)
+    }
+    if (sheetMeta.frameWidth !== frameWidth || sheetMeta.frameHeight !== frameHeight) {
+      issues.push('actions.json sheet.frameWidth/frameHeight 与图集不一致')
+    }
+    if (sheetMeta.anchor?.x !== anchor.x || sheetMeta.anchor?.y !== anchor.y) {
+      issues.push('actions.json sheet.anchor 与图集不一致')
+    }
+
+    const poseSlots = new Set()
+    for (const pose of catalog.poses ?? []) {
+      if (!Number.isInteger(pose.slot) || pose.slot < 0 || pose.slot >= totalSlots) {
+        issues.push(`actions.json 姿态槽位越界：${String(pose.slot)}（共 ${totalSlots} 格）`)
+        continue
+      }
+      if (poseSlots.has(pose.slot)) issues.push(`actions.json 姿态槽位重复：${pose.slot}`)
+      poseSlots.add(pose.slot)
+      if (typeof pose.file !== 'string' || pose.file === '') {
+        issues.push(`actions.json 姿态槽位 ${pose.slot} 缺少文件`)
+        continue
+      }
+      try {
+        readFileSync(new URL(pose.file, POSES_URL))
+      } catch {
+        issues.push(`姿态文件不存在：assets/pet/poses/${pose.file}`)
+      }
+    }
+
+    const actionIds = new Set()
+    const catalogAnimations = {}
+    for (const action of catalog.actions ?? []) {
+      const id = action.id
+      if (typeof id !== 'string' || id === '') {
+        issues.push('actions.json 存在缺少 id 的动作')
+        continue
+      }
+      if (actionIds.has(id)) issues.push(`actions.json 动作 id 重复：${id}`)
+      actionIds.add(id)
+      if (typeof action.name !== 'string' || action.name.trim() === '') {
+        issues.push(`动作 ${id} 缺少名称`)
+      }
+      if (typeof action.type !== 'string' || types[action.type] === undefined) {
+        issues.push(`动作 ${id} 的类型「${String(action.type)}」未在 types 中定义`)
+      }
+      if (typeof action.scene !== 'string' || action.scene.trim() === '') {
+        issues.push(`动作 ${id} 缺少适用场景`)
+      }
+      if (typeof action.description !== 'string' || action.description.trim() === '') {
+        issues.push(`动作 ${id} 缺少简要说明`)
+      }
+      const anim = action.animation
+      if (!anim || !Array.isArray(anim.frames) || anim.frames.length === 0) {
+        issues.push(`动作 ${id} 缺少动画帧`)
+      } else {
+        catalogAnimations[id] = anim
+      }
+    }
+    actionCount = actionIds.size
+
+    const atlasNames = new Set(Object.keys(atlas.animations ?? {}))
+    for (const id of actionIds) {
+      if (!atlasNames.has(id)) issues.push(`动作目录 ${id} 未在 pet-atlas.json 注册`)
+    }
+    for (const name of atlasNames) {
+      if (!actionIds.has(name)) issues.push(`pet-atlas.json 动画 ${name} 未在动作目录登记`)
+    }
+    for (const [id, anim] of Object.entries(catalogAnimations)) {
+      const actual = atlas.animations[id]
+      if (actual === undefined) continue
+      const normalized = {
+        fps: actual.fps,
+        loop: actual.loop,
+        frames: actual.frames,
+        ...(actual.weights !== undefined ? { weights: actual.weights } : {}),
+      }
+      if (JSON.stringify(normalized) !== JSON.stringify(anim)) {
+        issues.push(`动作 ${id} 的动画定义与 pet-atlas.json 不一致`)
+      }
+    }
+
+    const manifestActions = Object.keys(manifest.actions ?? {})
+    for (const id of actionIds) {
+      if (!manifestActions.includes(id)) issues.push(`avatar.json actions 缺少 ${id}`)
+    }
+    for (const key of manifestActions) {
+      if (!actionIds.has(key)) issues.push(`avatar.json actions.${key} 未在动作目录登记`)
+    }
+
+    for (const slot of used) {
+      if (!poseSlots.has(slot)) issues.push(`动画引用了未登记的姿态槽位 ${slot}`)
+    }
+    for (const slot of poseSlots) {
+      if (!used.has(slot)) issues.push(`动作目录姿态槽位 ${slot} 未被任何动画引用`)
+    }
+  } catch (error) {
+    issues.push(
+      `动作目录 assets/pet/actions.json 读取失败：${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
+
   const allColors = new Set()
   for (const slot of [...used].sort((a, b) => a - b)) {
     const stats = frameStats(img, slot, frameWidth, frameHeight, columns, rows)
@@ -127,6 +241,7 @@ export function checkPetAtlas(dir = DEFAULT_DIR) {
     issues,
     framesUsed: [...used].sort((a, b) => a - b),
     animations: animations.length,
+    actions: actionCount,
     colors: allColors.size,
     palette: PALETTE.length,
     sheet: { width: img.width, height: img.height, frameWidth, frameHeight, columns, rows },

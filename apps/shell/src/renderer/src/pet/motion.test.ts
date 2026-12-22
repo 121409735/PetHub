@@ -37,6 +37,26 @@ describe('运行时生活微动效', () => {
     expect(Math.abs(shakeA.rot)).toBeGreaterThan(1)
   })
 
+  it('新增日常动作都配置了微动效，不会僵在原地', () => {
+    const daily = [
+      'eat',
+      'drink',
+      'cook',
+      'read',
+      'write',
+      'listenMusic',
+      'playGame',
+      'think',
+      'celebrate',
+      'wave',
+      'heart',
+      'yawn',
+    ]
+    for (const action of daily) {
+      expect(breathingPose(action, 100)).not.toEqual(IDENTITY_POSE)
+    }
+  })
+
   it('伸懒腰：缩身预备 → 拉伸停留 → 回位', () => {
     const duration = ACTION_DURATION_MS.stretch
     expect(smallActionPose('stretch', 0).sy).toBeCloseTo(1, 5)

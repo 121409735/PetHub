@@ -2,7 +2,22 @@ export type MotionActions = Partial<Record<string, string>>
 
 export type MotionDecision = { type: 'switch'; group: string; loop: boolean } | { type: 'keep' }
 
-const LOOP_SEMANTICS: ReadonlySet<string> = new Set(['drag', 'work', 'lie', 'walk'])
+const LOOP_SEMANTICS: ReadonlySet<string> = new Set([
+  'drag',
+  'work',
+  'lie',
+  'walk',
+  'eat',
+  'drink',
+  'cook',
+  'read',
+  'write',
+  'listenMusic',
+  'playGame',
+  'think',
+  'wave',
+  'heart',
+])
 
 function mappedGroup(actions: MotionActions, action: string): string | null {
   const group = actions[action]

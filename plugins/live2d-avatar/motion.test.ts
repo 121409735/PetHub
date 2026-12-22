@@ -34,7 +34,14 @@ describe('resolveMotion', () => {
   })
 
   it('循环语义 drag/work/lie/walk 映射时标记 loop', () => {
-    const actions: MotionActions = { ...SAMPLE_ACTIONS, drag: 'Drag', lie: 'Lie', walk: 'Walk' }
+    const actions: MotionActions = {
+      ...SAMPLE_ACTIONS,
+      drag: 'Drag',
+      lie: 'Lie',
+      walk: 'Walk',
+      listenMusic: 'Music',
+      celebrate: 'Cheer',
+    }
     expect(resolveMotion('work', actions, 'Idle')).toEqual({
       type: 'switch',
       group: 'Working',
@@ -55,6 +62,16 @@ describe('resolveMotion', () => {
       group: 'Walk',
       loop: true,
     })
+    expect(resolveMotion('listenMusic', actions, 'Idle')).toEqual({
+      type: 'switch',
+      group: 'Music',
+      loop: true,
+    })
+    expect(resolveMotion('celebrate', actions, 'Idle')).toEqual({
+      type: 'switch',
+      group: 'Cheer',
+      loop: false,
+    })
   })
 
   it('未映射的非循环语义回 idle', () => {
@@ -74,6 +91,7 @@ describe('resolveMotion', () => {
     expect(resolveMotion('drag', SAMPLE_ACTIONS, 'TapBody')).toEqual({ type: 'keep' })
     expect(resolveMotion('lie', SAMPLE_ACTIONS, 'Idle')).toEqual({ type: 'keep' })
     expect(resolveMotion('walk', SAMPLE_ACTIONS, 'Idle')).toEqual({ type: 'keep' })
+    expect(resolveMotion('listenMusic', SAMPLE_ACTIONS, 'Idle')).toEqual({ type: 'keep' })
   })
 
   it('已经在 idle 且语义未映射时不重复切换', () => {

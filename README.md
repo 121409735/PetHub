@@ -28,8 +28,8 @@
 | `npm run build:tray-icon` | 由 `assets/pet/tray-icon-source.png` 生成多尺寸托盘图标 `apps/shell/resources/tray-icon.ico` |
 | `npm run build:installer` | 构建并打包 NSIS 安装包（输出 `release/`） |
 | `npm run new-plugin -- <id>` | 生成插件脚手架（默认落 `D:\Data\PetHub\plugins`，`--builtin` 落 `plugins/`，`--template basic\|http` 选模板） |
-| `npm run build:pet-sheet` | 合成宠物图集与预览图 |
-| `npm run check:atlas` | 校验图集帧、锚点与色板 |
+| `npm run build:pet-sheet` | 读取 `assets/pet/actions.json` 合成宠物图集、图集清单与预览图 |
+| `npm run check:atlas` | 校验图集帧、锚点、色板与动作目录一致性 |
 
 ## 打包与安装
 

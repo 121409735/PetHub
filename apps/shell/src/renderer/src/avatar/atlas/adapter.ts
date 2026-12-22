@@ -13,7 +13,22 @@ import type {
 } from '../types'
 
 const CROSSFADE_MS = 120
-const LOOP_ACTIONS: ReadonlySet<AvatarAction> = new Set(['drag', 'work', 'lie', 'walk'])
+const LOOP_ACTIONS: ReadonlySet<AvatarAction> = new Set([
+  'drag',
+  'work',
+  'lie',
+  'walk',
+  'eat',
+  'drink',
+  'cook',
+  'read',
+  'write',
+  'listenMusic',
+  'playGame',
+  'think',
+  'wave',
+  'heart',
+])
 const SMALL_ACTIONS: ReadonlySet<AvatarAction> = new Set(['stretch', 'lookAround', 'tidy'])
 
 export interface AtlasAdapterOptions {

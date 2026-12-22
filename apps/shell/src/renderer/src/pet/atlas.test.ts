@@ -12,16 +12,28 @@ describe('atlas', () => {
     expect(Object.keys(atlas.animations).sort()).toEqual(
       [
         'annoyed',
+        'celebrate',
+        'cook',
         'drag',
+        'drink',
+        'eat',
+        'heart',
         'idle',
         'lie',
+        'listenMusic',
         'lookAround',
         'pet',
+        'playGame',
+        'read',
         'sleepy',
         'stretch',
+        'think',
         'tidy',
         'walk',
+        'wave',
         'work',
+        'write',
+        'yawn',
       ].sort(),
     )
     for (const anim of Object.values(atlas.animations)) {

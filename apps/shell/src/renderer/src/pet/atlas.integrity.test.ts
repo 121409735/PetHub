@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkPetAtlas } from '../../../../../../scripts/check-pet-atlas.mjs'
+import actionsJson from '../../../../../../assets/pet/actions.json'
+import { AVATAR_ACTIONS } from '../../../shared/avatar'
 import atlasJson from '../assets/avatars/builtin-atlas/pet-atlas.json'
 import avatarJson from '../assets/avatars/builtin-atlas/avatar.json'
 
@@ -8,12 +10,14 @@ describe('内置图集完整性校验', () => {
     const report = checkPetAtlas()
     expect(report.issues).toEqual([])
     expect(report.ok).toBe(true)
+    expect(report.actions).toBe(actionsJson.actions.length)
     expect(report.sheet).toMatchObject({
       width: 1024,
-      height: 1024,
+      height: 1792,
       frameWidth: 256,
       frameHeight: 256,
       columns: 4,
+      rows: 7,
     })
     expect(report.colors).toBeLessThanOrEqual(12)
     expect(report.framesUsed).toContain(1)
@@ -31,6 +35,20 @@ describe('内置图集完整性校验', () => {
     }
     for (const target of mapped) {
       expect(Object.keys(atlasJson.animations)).toContain(target)
+    }
+  })
+
+  it('动作目录元数据齐全，且与运行时动作词汇表一致', () => {
+    const types = actionsJson.types as Record<string, string>
+    const ids = actionsJson.actions.map((action) => action.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect([...ids].sort()).toEqual([...AVATAR_ACTIONS].sort())
+    expect(Object.keys(avatarJson.actions).sort()).toEqual([...ids].sort())
+    for (const action of actionsJson.actions) {
+      expect(action.name.trim()).not.toBe('')
+      expect(action.scene.trim()).not.toBe('')
+      expect(action.description.trim()).not.toBe('')
+      expect(types[action.type]).toBeTruthy()
     }
   })
 })

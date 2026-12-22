@@ -3,6 +3,7 @@ export interface PetAtlasReport {
   issues: string[]
   framesUsed: number[]
   animations: number
+  actions: number
   colors: number
   palette: number
   sheet: {

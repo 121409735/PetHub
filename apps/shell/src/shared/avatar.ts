@@ -14,6 +14,18 @@ export const AVATAR_ACTIONS: readonly AvatarAction[] = [
   'work',
   'lie',
   'walk',
+  'eat',
+  'drink',
+  'cook',
+  'read',
+  'write',
+  'listenMusic',
+  'playGame',
+  'think',
+  'celebrate',
+  'heart',
+  'wave',
+  'yawn',
 ]
 
 export const AVATAR_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
@@ -48,6 +60,18 @@ export const BUILTIN_AVATAR_MANIFEST: AvatarManifest = {
     work: 'work',
     lie: 'lie',
     walk: 'walk',
+    eat: 'eat',
+    drink: 'drink',
+    cook: 'cook',
+    read: 'read',
+    write: 'write',
+    listenMusic: 'listenMusic',
+    playGame: 'playGame',
+    think: 'think',
+    celebrate: 'celebrate',
+    heart: 'heart',
+    wave: 'wave',
+    yawn: 'yawn',
   },
 }
 

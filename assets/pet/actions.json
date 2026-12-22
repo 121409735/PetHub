@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 1,
+  "types": {
+    "base": "基础状态",
+    "move": "移动",
+    "interaction": "互动",
+    "work": "工作",
+    "daily": "生活",
+    "study": "学习",
+    "leisure": "休闲",
+    "emotion": "情绪",
+    "social": "社交",
+    "health": "健康"
+  },
+  "sheet": {
+    "columns": 4,
+    "rows": 7,
+    "frameWidth": 256,
+    "frameHeight": 256,
+    "anchor": { "x": 128, "y": 256 },
+    "centerX": 128,
+    "footY": 250,
+    "defaultFit": { "maxWidth": 244, "maxHeight": 238 }
+  },
+  "poses": [
+    { "slot": 0, "file": "neutral.png" },
+    { "slot": 1, "file": "walk-a.png" },
+    { "slot": 2, "file": "walk-b.png" },
+    { "slot": 4, "file": "sleepy-nod.png" },
+    { "slot": 8, "file": "stretch-peak.png" },
+    { "slot": 9, "file": "look-side.png" },
+    { "slot": 10, "file": "look-side.png", "flipH": true },
+    { "slot": 11, "file": "pet-happy.png" },
+    { "slot": 12, "file": "annoyed.png" },
+    { "slot": 13, "file": "drag-dangle.png" },
+    { "slot": 14, "file": "work-typing.png" },
+    { "slot": 15, "file": "lie-peek.png", "fit": { "maxWidth": 214, "maxHeight": 170 } },
+    { "slot": 16, "file": "eat-bite.png" },
+    { "slot": 17, "file": "drink-sip.png" },
+    { "slot": 18, "file": "cook-stir.png" },
+    { "slot": 19, "file": "read-book.png" },
+    { "slot": 20, "file": "write-note.png" },
+    { "slot": 21, "file": "music-listen.png" },
+    { "slot": 22, "file": "game-play.png" },
+    { "slot": 23, "file": "think-ponder.png" },
+    { "slot": 24, "file": "celebrate-cheer.png" },
+    { "slot": 25, "file": "wave-hello.png" },
+    { "slot": 26, "file": "heart-love.png" },
+    { "slot": 27, "file": "yawn-cover.png" }
+  ],
+  "actions": [
+    {
+      "id": "idle",
+      "name": "待机",
+      "type": "base",
+      "scene": "日常闲置、启动默认",
+      "description": "自然站姿轻微呼吸起伏，作为所有动作的基准帧。",
+      "animation": { "fps": 4, "loop": true, "frames": [0] }
+    },
+    {
+      "id": "walk",
+      "name": "行走",
+      "type": "move",
+      "scene": "打开面板走向顶边、插件 emote",
+      "description": "迈左/右脚循环行走，用于吸附面板与行走语义。",
+      "animation": { "fps": 4, "loop": true, "frames": [1, 2] }
+    },
+    {
+      "id": "sleepy",
+      "name": "犯困",
+      "type": "base",
+      "scene": "深夜（23:00–06:00）待机",
+      "description": "困倦地点头打盹，呼吸放缓，偶尔回正。",
+      "animation": { "fps": 0.8, "loop": true, "frames": [4, 0], "weights": [4, 1] }
+    },
+    {
+      "id": "stretch",
+      "name": "伸懒腰",
+      "type": "base",
+      "scene": "长时间待机后的随机小动作",
+      "description": "双臂上举伸懒腰，停顿后回到站姿。",
+      "animation": { "fps": 2, "loop": false, "frames": [0, 8, 0], "weights": [1, 3, 1] }
+    },
+    {
+      "id": "lookAround",
+      "name": "东张西望",
+      "type": "base",
+      "scene": "长时间待机后的随机小动作",
+      "description": "左右张望观察四周，带着一点好奇。",
+      "animation": {
+        "fps": 2.2222,
+        "loop": false,
+        "frames": [0, 9, 10, 0],
+        "weights": [0.5, 2, 2, 0.5]
+      }
+    },
+    {
+      "id": "tidy",
+      "name": "整理",
+      "type": "base",
+      "scene": "长时间待机后的随机小动作",
+      "description": "轻轻抖动整理裙摆，理好衣角。",
+      "animation": { "fps": 0.7143, "loop": false, "frames": [0] }
+    },
+    {
+      "id": "pet",
+      "name": "摸头",
+      "type": "interaction",
+      "scene": "单击宠物",
+      "description": "被摸头后开心地拍手笑，脸颊泛红。",
+      "animation": { "fps": 1.6667, "loop": false, "frames": [0, 11], "weights": [1, 3] }
+    },
+    {
+      "id": "annoyed",
+      "name": "不耐烦",
+      "type": "interaction",
+      "scene": "连续戳 5 次",
+      "description": "皱眉甩头，表示被打扰的不耐烦。",
+      "animation": { "fps": 2.2222, "loop": false, "frames": [0, 12], "weights": [1, 2] }
+    },
+    {
+      "id": "drag",
+      "name": "拖拽",
+      "type": "interaction",
+      "scene": "按住拖动宠物",
+      "description": "被拎起时身体轻轻晃荡。",
+      "animation": { "fps": 2, "loop": true, "frames": [13] }
+    },
+    {
+      "id": "work",
+      "name": "工作",
+      "type": "work",
+      "scene": "打开插件面板",
+      "description": "面向面板认真敲键盘工作。",
+      "animation": { "fps": 2, "loop": true, "frames": [14] }
+    },
+    {
+      "id": "lie",
+      "name": "趴面板",
+      "type": "work",
+      "scene": "面板打开约 0.9 秒后",
+      "description": "从面板顶边探出半个头偷看。",
+      "animation": { "fps": 2, "loop": true, "frames": [15] }
+    },
+    {
+      "id": "eat",
+      "name": "吃东西",
+      "type": "daily",
+      "scene": "饭点提醒、下午茶、插件提示用餐",
+      "description": "双手捧饭团凑到嘴边小口吃，脸颊鼓鼓地咀嚼。",
+      "animation": { "fps": 2, "loop": true, "frames": [0, 16], "weights": [1, 3] }
+    },
+    {
+      "id": "drink",
+      "name": "喝饮品",
+      "type": "daily",
+      "scene": "喝水提醒、奶茶咖啡时间、下午茶",
+      "description": "双手捧杯用吸管小口啜饮，满足地闭眼。",
+      "animation": { "fps": 1.6667, "loop": true, "frames": [0, 17], "weights": [1, 4] }
+    },
+    {
+      "id": "cook",
+      "name": "做饭",
+      "type": "daily",
+      "scene": "饭点下厨、外卖等待、烹饪计时",
+      "description": "系着围裙拿锅铲和小煎锅翻炒，锅里冒热气。",
+      "animation": { "fps": 1.6667, "loop": true, "frames": [0, 18], "weights": [1, 3] }
+    },
+    {
+      "id": "read",
+      "name": "看书",
+      "type": "study",
+      "scene": "阅读计时、学习陪伴、睡前读书",
+      "description": "双手捧书低头阅读，安静专注。",
+      "animation": { "fps": 2, "loop": true, "frames": [19] }
+    },
+    {
+      "id": "write",
+      "name": "写字",
+      "type": "study",
+      "scene": "记笔记、写周报、待办规划",
+      "description": "一手握笔一手托本子认真书写。",
+      "animation": { "fps": 2, "loop": true, "frames": [20] }
+    },
+    {
+      "id": "listenMusic",
+      "name": "听音乐",
+      "type": "leisure",
+      "scene": "音乐播放、摸鱼放松、下午茶",
+      "description": "戴着头戴式耳机闭眼听歌，随节拍轻轻摇摆。",
+      "animation": { "fps": 2, "loop": true, "frames": [21] }
+    },
+    {
+      "id": "playGame",
+      "name": "打游戏",
+      "type": "leisure",
+      "scene": "游戏时间、休息放松、周末娱乐",
+      "description": "双手握着游戏手柄，眼睛发亮地开心游玩。",
+      "animation": { "fps": 2, "loop": true, "frames": [22] }
+    },
+    {
+      "id": "think",
+      "name": "思考",
+      "type": "emotion",
+      "scene": "等待响应、遇到难题、AI 思考中",
+      "description": "食指托腮歪头思考，头顶飘着小问号。",
+      "animation": { "fps": 2, "loop": true, "frames": [23] }
+    },
+    {
+      "id": "celebrate",
+      "name": "庆祝",
+      "type": "emotion",
+      "scene": "任务完成、番茄钟结束、目标达成",
+      "description": "举起双手欢呼，彩带与星星飘落。",
+      "animation": { "fps": 1.6667, "loop": false, "frames": [0, 24], "weights": [1, 3] }
+    },
+    {
+      "id": "heart",
+      "name": "比心",
+      "type": "emotion",
+      "scene": "感谢、被夸、表达喜欢",
+      "description": "双手在胸前比出爱心，身旁飘着一颗小爱心。",
+      "animation": { "fps": 1.6667, "loop": true, "frames": [0, 26], "weights": [1, 3] }
+    },
+    {
+      "id": "wave",
+      "name": "打招呼",
+      "type": "social",
+      "scene": "启动问候、上线提示、久别重逢",
+      "description": "举起一只手左右挥动，笑着打招呼。",
+      "animation": { "fps": 2.5, "loop": true, "frames": [0, 25], "weights": [1, 3] }
+    },
+    {
+      "id": "yawn",
+      "name": "打哈欠",
+      "type": "health",
+      "scene": "久坐提醒、犯困时刻、午休前后",
+      "description": "捂嘴打哈欠，眼角带泪花，身体微微后仰。",
+      "animation": { "fps": 1.6667, "loop": false, "frames": [0, 27], "weights": [1, 4] }
+    }
+  ]
+}

@@ -76,6 +76,18 @@ const BREATH_PROFILES: Record<string, BreathProfile> = {
   pet: { periodMs: 320, amp: 0.02, swayDeg: 2.0, swayPeriodMs: 640 },
   annoyed: { periodMs: 180, amp: 0.0, swayDeg: 1.6, swayPeriodMs: 150 },
   walk: { periodMs: 500, amp: 0.012, swayDeg: 1.2, swayPeriodMs: 1000 },
+  eat: { periodMs: 900, amp: 0.014, swayDeg: 0.8, swayPeriodMs: 900 },
+  drink: { periodMs: 1600, amp: 0.012, swayDeg: 0.8, swayPeriodMs: 1600 },
+  cook: { periodMs: 1100, amp: 0.012, swayDeg: 1.0, swayPeriodMs: 1100 },
+  read: { periodMs: 2800, amp: 0.014, swayDeg: 0.8, swayPeriodMs: 5600 },
+  write: { periodMs: 1200, amp: 0.01, swayDeg: 0.6, swayPeriodMs: 1200 },
+  listenMusic: { periodMs: 1200, amp: 0.012, swayDeg: 2.2, swayPeriodMs: 1200 },
+  playGame: { periodMs: 1000, amp: 0.01, swayDeg: 0.8, swayPeriodMs: 1000 },
+  think: { periodMs: 3000, amp: 0.014, swayDeg: 1.2, swayPeriodMs: 6000 },
+  celebrate: { periodMs: 600, amp: 0.02, swayDeg: 2.0, swayPeriodMs: 600 },
+  wave: { periodMs: 700, amp: 0.012, swayDeg: 2.4, swayPeriodMs: 700 },
+  heart: { periodMs: 1100, amp: 0.016, swayDeg: 1.2, swayPeriodMs: 1100 },
+  yawn: { periodMs: 2000, amp: 0.018, swayDeg: 0.8, swayPeriodMs: 2000 },
 }
 
 export function breathingPose(animation: string, nowMs: number): MotionPose {

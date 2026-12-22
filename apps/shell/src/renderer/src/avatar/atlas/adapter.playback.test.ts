@@ -83,6 +83,18 @@ const EXPECTED_SLOTS: Record<AvatarAction, number[]> = {
   drag: [13],
   work: [14],
   lie: [15],
+  eat: [0, 16],
+  drink: [0, 17],
+  cook: [0, 18],
+  read: [19],
+  write: [20],
+  listenMusic: [21],
+  playGame: [22],
+  think: [23],
+  celebrate: [0, 24],
+  wave: [0, 25],
+  heart: [0, 26],
+  yawn: [0, 27],
 }
 
 describe('内置图集：每个语义动作都会真正绘制对应姿态帧', () => {
