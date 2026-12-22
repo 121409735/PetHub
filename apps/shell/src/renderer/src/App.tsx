@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import atlasJson from './assets/pet/placeholder-atlas.json'
-import sheetUrl from './assets/pet/placeholder-sheet.png'
+import atlasJson from './assets/pet/pet-atlas.json'
+import sheetUrl from './assets/pet/pet-sheet.png'
 import { frameRect, parseAtlas, type PetAtlas } from './pet/atlas'
 import {
   DEFAULT_CLICK_TIMINGS,
@@ -19,12 +19,14 @@ import {
   type PetMachineEvent,
   type PetMachineState,
 } from './pet/machine'
+import { DROP_REBOUND_MS, sampleMotion, type MotionPose } from './pet/motion'
 import { isNightTime } from './pet/night'
 import { advancePlayback, startPlayback } from './pet/playback'
-import { nextSmallActionDelay } from './pet/smallAction'
+import { nextSmallActionDelay, pickSmallAction, type SmallActionKind } from './pet/smallAction'
 import { PET_SIZE, type MenuCommand, type PetLayout, type Point } from '../../shared/ipc'
 
 const atlas: PetAtlas = parseAtlas(atlasJson)
+const CROSSFADE_MS = 120
 const BUBBLE_DURATION_MS = 1800
 const WORK_TO_LIE_MS = 900
 const PETTED_LINE = '嘿嘿，摸摸头～'
@@ -79,6 +81,11 @@ export function App() {
     let hitPixels: PixelBuffer | null = null
     let hitBacking = 0
     let lastDrawKey = ''
+    let currentSlot = atlas.animations[animationFor(machine)].frames[0]
+    let fadeFromSlot: number | null = null
+    let fadeStartedAt = 0
+    let action: { kind: SmallActionKind; startedAt: number } | null = null
+    let dropStartedAt: number | null = null
     let interactive = false
     let pressing = false
     let isDragging = false
@@ -104,6 +111,8 @@ export function App() {
       }, BUBBLE_DURATION_MS)
     }
 
+    const unsubscribeSay = host.onSay((text) => showBubble(text))
+
     const dispatch = (event: PetMachineEvent): void => {
       const result = transition(machine, event)
       if (!result.accepted) return
@@ -114,7 +123,14 @@ export function App() {
         after !== before ||
         (event.type === 'petted' && after === 'pet') ||
         (event.type === 'annoyedStrike' && after === 'annoyed')
-      if (restart) playback = startPlayback(after)
+      if (restart) {
+        if (after !== before) {
+          fadeFromSlot = currentSlot
+          fadeStartedAt = performance.now()
+        }
+        playback = startPlayback(after)
+      }
+      if (event.type === 'dragEnd') dropStartedAt = performance.now()
     }
 
     const busy = (): boolean => machine.phase === 'work' || machine.phase === 'lie'
@@ -256,6 +272,25 @@ export function App() {
     document.addEventListener('contextmenu', onContextMenu)
     document.addEventListener('keydown', onKeyDown)
 
+    const drawSprite = (
+      target: CanvasRenderingContext2D,
+      image: HTMLImageElement,
+      slot: number,
+      alpha: number,
+      pose: MotionPose,
+    ): void => {
+      const rect = frameRect(atlas, slot)
+      const ax = (atlas.meta.anchor.x / atlas.meta.frameWidth) * PET_SIZE
+      const ay = (atlas.meta.anchor.y / atlas.meta.frameHeight) * PET_SIZE
+      target.save()
+      target.globalAlpha = alpha
+      target.translate(ax + pose.tx, ay + pose.ty)
+      target.rotate((pose.rot * Math.PI) / 180)
+      target.scale(pose.sx, pose.sy)
+      target.drawImage(image, rect.sx, rect.sy, rect.sw, rect.sh, -ax, -ay, PET_SIZE, PET_SIZE)
+      target.restore()
+    }
+
     const frame = (ts: number): void => {
       const dt = lastTs === null ? 0 : Math.min(100, ts - lastTs)
       lastTs = ts
@@ -263,19 +298,50 @@ export function App() {
       const night = isNightTime(new Date())
       if (night !== machine.night) dispatch({ type: 'nightChange', night })
       if (machine.phase === 'idle' && ts >= nextSmallActionAt) {
+        action = { kind: pickSmallAction(Math.random), startedAt: ts }
         dispatch({ type: 'smallActionDue' })
         nextSmallActionAt = ts + nextSmallActionDelay(Math.random)
       }
+      if (machine.phase !== 'smallAction') action = null
+      if (dropStartedAt !== null && ts - dropStartedAt >= DROP_REBOUND_MS) dropStartedAt = null
 
-      const animName = animationFor(machine)
-      const step = advancePlayback(playback, atlas.animations[animName], dt)
+      const animName =
+        machine.phase === 'smallAction' &&
+        action !== null &&
+        atlas.animations[action.kind] !== undefined
+          ? action.kind
+          : animationFor(machine)
+      const step = advancePlayback(
+        playback,
+        atlas.animations[animName] ?? atlas.animations.idle,
+        dt,
+      )
       playback = step.playback
+
+      let fadeT = 1
+      if (fadeFromSlot !== null) {
+        fadeT = Math.min(1, (ts - fadeStartedAt) / CROSSFADE_MS)
+        if (fadeT >= 1) fadeFromSlot = null
+      }
+      const pose = sampleMotion({ animation: animName, nowMs: ts, action, dropStartedAt })
 
       if (sheet.complete && sheet.naturalWidth > 0) {
         const backing = canvasBackingSize(PET_SIZE, window.devicePixelRatio)
-        const drawKey = `${step.frameSlot}:${backing}`
+        const q = (value: number): number => Math.round(value * 50) / 50
+        const drawKey = [
+          step.frameSlot,
+          backing,
+          fadeFromSlot ?? -1,
+          Math.round(fadeT * 20),
+          q(pose.tx),
+          q(pose.ty),
+          q(pose.sx * 100) / 100,
+          q(pose.sy * 100) / 100,
+          q(pose.rot),
+        ].join(':')
         if (drawKey !== lastDrawKey) {
           lastDrawKey = drawKey
+          currentSlot = step.frameSlot
           if (canvas.width !== backing || canvas.height !== backing) {
             canvas.width = backing
             canvas.height = backing
@@ -283,8 +349,8 @@ export function App() {
           const scale = backing / PET_SIZE
           ctx.setTransform(scale, 0, 0, scale, 0, 0)
           ctx.clearRect(0, 0, PET_SIZE, PET_SIZE)
-          const rect = frameRect(atlas, step.frameSlot)
-          ctx.drawImage(sheet, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, PET_SIZE, PET_SIZE)
+          if (fadeFromSlot !== null) drawSprite(ctx, sheet, fadeFromSlot, 1 - fadeT, pose)
+          drawSprite(ctx, sheet, step.frameSlot, fadeFromSlot !== null ? fadeT : 1, pose)
           hitBacking = backing
           hitPixels = ctx.getImageData(0, 0, backing, backing)
         }
@@ -300,6 +366,7 @@ export function App() {
       cancelAnimationFrame(raf)
       unsubscribe()
       unsubscribePanel()
+      unsubscribeSay()
       if (lieTimer !== null) window.clearTimeout(lieTimer)
       if (doubleTimer !== null) window.clearTimeout(doubleTimer)
       if (bubbleTimer !== null) window.clearTimeout(bubbleTimer)

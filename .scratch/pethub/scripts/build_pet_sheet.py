@@ -119,8 +119,8 @@ def main():
     print("cut size:", cut.size, "base bbox:", base.getbbox())
 
     rows = [
-        # idle: breathing
-        [dict(sy=1.000, sx=1.000), dict(sy=1.015, sx=0.992), dict(sy=1.028, sx=0.986), dict(sy=1.015, sx=0.992)],
+        # idle: static base (runtime breathing owns the life)
+        [dict(), dict(), dict(), dict()],
         # sleepy: slow droop sway
         [dict(angle=-2.0, sy=0.995, sx=1.004), dict(angle=-4.0, sy=0.985, sx=1.008, dy=2), dict(angle=-2.0, sy=0.990, sx=1.005), dict(angle=0.0, sy=0.997, sx=1.002)],
         # smallAction: hop

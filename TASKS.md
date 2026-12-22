@@ -32,6 +32,9 @@
 - 007 完成备注：main/plugins 五文件（zod 清单校验、esbuild 打包 cjs 落 D:\Data\PetHub\plugin-build、createRequire 加载、命令缓冲后原子入册）；SDK 门面 definePlugin + pet.command；右键菜单按注册表渲染、高度随命令数变化；内置 plugins/echo；CDP 实测 echo 命令菜单与执行、坏插件（编译错误/运行抛错）隔离且只报结构化错误
 - 008 完成备注：锚定几何 + PanelSession、单透明圆角面板窗与自定义协议加载 panel.js、状态机 work/lie（0.9s 后趴下；lie 帧改为只露头部探头，宠物底边压入面板顶边 8 DIP，初版旋转 90° 横躺已按反馈废弃）、SDK panel/toast 与宿主 React 运行时 shim；CDP 实测面板显示/计数/toast、单实例替换、Esc 与关闭复位、工作态右键菜单、20 次开关稳定、收进托盘关面板
 - 009 完成备注：services 三件套（httpPolicy 纯函数 / httpService 主进程 net.fetch 代理 + 会话授权 / storage 按插件分文件 + 原子写 + 损坏回退），SDK 增 pet.http / pet.storage，loader 按插件绑定 id 与 permissions；确认框首版用 Electron 原生 dialog（可注入，010 可换 @pet/ui）；单测 + 本地双端口实测声明/未声明/允许/拒绝/重启重问/storage 隔离与损坏恢复全部通过
+- 010 完成备注：@pet/ui 首发（Panel/Button/Textarea/Toast + PixelText 5×7 点阵 SVG 中文回退 + CustomArea 逃生舱），设计 token 以 CSS 变量落 app.css `:root`（--pet-accent 等），组件类名 petui-*；离线无网装不了测试库与字体，组件测试改用 react-dom/server `renderToStaticMarkup`（6 例），像素字改为内置点阵不引字体文件；json-pretty 插件（lib.ts 纯函数 + index.tsx 面板：美化/压缩/示例/复制/非法 JSON 人话错误），宿主补 clipboard 服务与 `pet.say`（IPC → 宠物窗气泡）；CDP 实测美化/压缩/复制+toast/非法 JSON 报错+气泡、改 `--pet-accent` 按钮背景 rgb(108,92,231)→rgb(255,0,0) 联动，截图 `.scratch/pethub/shots/010-json-pretty-panel.png`
+- 011 完成备注：`manager.ts` 统一管理加载/重载（串行 reload 链 + fs.watch recursive 250ms 去抖 + 日志 200 行环形缓冲），`pluginState.ts` 持久化禁用列表到 `D:\Data\PetHub\plugin-state.json`；重载策略整表重建：旧注册表 dispose（撤销命令/事件/调插件 dispose 钩子）→ 全量重载 → 推送命令列表，已开面板按 IPC.panelReload 重新拉 panel.js?rev，所属插件消失则关面板、插件内渲染走错误边界；**编译失败时该插件明确停用**（不保留旧行为），错误记录进 registry/日志/管理器；SDK 增 `pet.on(panelOpen/panelClose)` 返回取消订阅、`definePlugin.dispose?`；顺手修 `PanelApp` 切面板时 `delete window.__petPluginBundle` 在严格模式抛 TypeError 的白屏 bug（bundle 用 var 声明全局不可删，改为置 undefined）；CDP 实测改命令名 300ms 生效、连续 20 次保存只触发 1 次重载且仅剩一条命令、制造语法错误后该插件摘除且宠物窗照常响应（恢复源码后回归）、面板打开时改插件源码 300ms 自动刷新、删除插件目录面板自动关闭；单测含 `manager.test.ts`/`pluginState.test.ts`/生命周期 fixture
+- 012 完成备注：内置插件 `plugins/plugin-manager` 只用公共 API（`PanelProps.plugins` + `@pet/ui`）：列表（内置徽标、id、PixelText 版本、状态）、目录（shell.openPath）、启停按钮（内置项禁用并提示）、错误列表（插件名/阶段/原因，取前 5 条）、刷新与 CustomArea 宿主日志；清单增可选 `protected: true`（仅 plugin-manager 声明，不可禁用），主进程 `manager.setEnabled` 拒绝未知插件与 protected 插件，内置但未 protected 的 echo/json-pretty 可正常启停，持久化后触发重载；新增面板 IPC（clipboard 读写/say/plugins list·setEnabled·reveal·errors·logs）全部按 `currentPanelWindow(event)` 限定当前面板；CDP 实测 plugin-manager 禁用按钮 disabled 且绕过 UI 调用返回「插件「plugin-manager」不可禁用」、禁用 json-pretty/第三方后命令消失且 `plugin-state.json` 记 `{"disabled":[…]}`、重新启用恢复并清空、broken-demo 在管理器显示 Broken Demo / 加载失败 / compile 原因、查看日志显示宿主日志 200 行缓冲；截图 `.scratch/pethub/shots/012-plugin-manager.png`；SDK v0.1 diff：`ClipboardApi`、`PetEvent`/`PetEventPayload`、`PluginErrorInfo`、`PluginInfo`（含 `protected`）、`PluginsApi`、`PanelHost`、`PanelProps = PanelHost & { props }`、`PetApi` 增 `say/on/clipboard/plugins`（http/storage 为 009 增）、`PluginDefinition` 增 `dispose?`
 
 ## M1 插件框架（万物皆插件的地基）
 
@@ -40,9 +43,9 @@
 | [007](.scratch/pethub/tickets/007-插件最小闭环.md) | 插件最小闭环：目录 → 编译 → 菜单命令 | 006 | DONE |
 | [008](.scratch/pethub/tickets/008-面板窗与吸附.md) | 面板窗单实例 + 工作态 + 吸附趴面板 | 007 | DONE |
 | [009](.scratch/pethub/tickets/009-宿主服务http与storage.md) | HTTP 域名白名单 + storage 插件隔离 | 007 | DONE |
-| [010](.scratch/pethub/tickets/010-json-pretty与ui-kit首发.md) | json-pretty + UI Kit 首发四件套 | 008, 009 | TODO |
-| [011](.scratch/pethub/tickets/011-插件热重载.md) | 插件热重载 + 错误隔离 | 007 | TODO |
-| [012](.scratch/pethub/tickets/012-插件管理器内置插件.md) | 插件管理器（内置插件，API 试金石） | 010, 011 | TODO |
+| [010](.scratch/pethub/tickets/010-json-pretty与ui-kit首发.md) | json-pretty + UI Kit 首发四件套 | 008, 009 | DONE |
+| [011](.scratch/pethub/tickets/011-插件热重载.md) | 插件热重载 + 错误隔离 | 007 | DONE |
+| [012](.scratch/pethub/tickets/012-插件管理器内置插件.md) | 插件管理器（内置插件，API 试金石） | 010, 011 | DONE |
 
 **M1 出口判据**：改一行插件源码即生效；管理器可启停；坏插件不崩宿主。
 
@@ -75,6 +78,21 @@
 | [021](.scratch/pethub/tickets/021-轮盘菜单.md) | 右键轮盘菜单 | 010 | TODO |
 | [022](.scratch/pethub/tickets/022-动画包作为插件.md) | 动画包 / 皮肤作为插件 | 012, 017 | TODO |
 
+> 与 M4 关系：022 的形象可插拔部分由 M4 工单 023–026 正式承担，022 保留作占位，以 M4 出口判据为准。
+
+## M4 形象系统（形象可插拔）
+
+规格：[docs/specs/2026-12-22-形象系统施工图.md](docs/specs/2026-12-22-形象系统施工图.md)｜决策：[ADR-0005](docs/adr/0005-形象系统能力进SDK实现进插件.md)
+
+| # | 任务 | Blocked by | 状态 |
+|---|---|---|---|
+| [023](.scratch/pethub/tickets/023-形象系统A-渲染抽象.md) | 渲染抽象：AvatarAdapter + 内置 atlas 适配器 | 无（前置：形象线收口） | TODO |
+| [024](.scratch/pethub/tickets/024-形象系统B-avatar-API与切换器.md) | pet.avatar API + 切换器内置插件 | 023 | TODO |
+| [025](.scratch/pethub/tickets/025-形象系统C-Live2D插件.md) | Live2D 渲染插件 | 024 | TODO |
+| [026](.scratch/pethub/tickets/026-形象系统D-导入与兜底.md) | 形象导入与失败兜底 | 025, 020 | TODO |
+
+**M4 出口判据**：放入一个 Live2D 形象包即可切换使用；切换 10 次内存回落；坏包或缺插件时静默回退内置形象且管理器可见错误；换形象后交互行为与内置形象完全一致。
+
 ## 刻意不做（防止范围膨胀）
 
 多宠物、桌面漫游、数值养成与打工模式、吸附外部窗口、全屏自动避让、插件沙箱隔离、插件市场与自动更新、主题换肤系统、音效系统、LLM 对话、macOS/Linux 适配。
@@ -93,4 +111,8 @@
 | 2026-12-20 | 006 双击隐藏、托盘与右键菜单壳完成：M0 宠物壳全部收口（待人工目视托盘/弹窗） |
 | 2026-12-21 | 007 插件最小闭环完成：目录扫描 + zod 校验 + esbuild 编译 + 命令注册表接入右键菜单，echo 内置插件与坏插件隔离实测通过 |
 | 2026-12-21 | 008 面板窗与吸附完成：pet.ui.panel/toast + 面板组件挂载、单面板窗单实例替换、宠物 work/lie 吸附与关闭复位实测通过；lie 姿态按反馈从旋转 90° 改为只露头部探头并调整顶边重叠 8 DIP |
-| 2026-12-21 | 009 宿主服务完成：pet.http 白名单代理（声明直接放行/未声明弹原生确认并本会话记住/拒绝报错）、pet.storage 按插件分文件隔离与损坏回退，单测与 dev 实测通过 |
+| 2026-12-21 | 009 宿主服务完成：pet.http 白名单代理（声明直接放行/未声明弹原生确认并本会话记住/拒绝报错）、pet.storage 按插件分文件隔离与损坏回退，单测与 dev 实测通过
+| 2026-12-21 | 010-012 插件系统完成：@pet/ui 首发 + json-pretty + pet.say/clipboard；热重载（250ms 去抖、串行整表重建、编译失败即停用、面板自动刷新）+ 启停持久化 + 插件管理器内置插件；M1 出口判据达成（改一行生效/可启停/坏插件不崩宿主），单测 214 例与 CDP 实测通过 |
+| 2026-12-22 | 010-012 复查修复：换面板给旧插件补发 panelClose、坏清单插件可禁用并保留目录、json-pretty 复制失败 toast、重载/切面板清旧 toast 并重拉状态；新增 panelEvents 与 manager 坏清单用例（30 文件 220 例），CDP 复测通过 |
+| 2026-12-22 | 形象系统定稿：施工图（docs/specs/2026-12-22-形象系统施工图.md）+ ADR-0005（能力进 SDK、实现进插件、切换器为内置插件）；新增 M4 工单 023–026，022 由 M4 细化接管；阶段 A 需等形象线收口后开工 |
+| 2026-12-22 | 桌宠动作 B+A 翻新（017 前置）：ImageGen 以 E3 主参考生成 8 个关键姿态（伸展/张望/开心/不耐烦/拖拽/工作/探头/犯困），Node zlib 脚本离线合成 `pet-sheet.png`+`pet-atlas.json`（4×4 仿 256 帧）；运行时新增 motion.ts（呼吸/摇摆/伸懒腰/张望/理裙摆/落地回弹，姿态锚定脚底）、playback 支持 weights 关键帧停留、小动作变动作池（15~45s，30/40/30 权重）、组间 120ms 交叉淡化；单测 237 例、CDP 实测呼吸/摸头/趴面板探头 |

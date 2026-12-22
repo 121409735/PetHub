@@ -13,6 +13,7 @@ export interface AtlasAnimation {
   fps: number
   loop: boolean
   frames: number[]
+  weights?: number[]
 }
 
 export interface PetAtlas {
@@ -69,10 +70,20 @@ export function parseAtlas(raw: unknown): PetAtlas {
     ) {
       throw new Error(`动画 ${name} 非法`)
     }
+    const weights = anim.weights
+    if (
+      weights !== undefined &&
+      (!Array.isArray(weights) ||
+        weights.length !== anim.frames.length ||
+        !weights.every((w) => isFiniteNumber(w) && w > 0))
+    ) {
+      throw new Error(`动画 ${name} 的 weights 非法`)
+    }
     parsedAnimations[name] = {
       fps: anim.fps,
       loop: anim.loop,
       frames: anim.frames as number[],
+      ...(weights !== undefined ? { weights: weights as number[] } : {}),
     }
   }
 

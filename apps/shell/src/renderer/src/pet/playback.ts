@@ -12,6 +12,27 @@ export interface PlaybackStep {
   justFinished: boolean
 }
 
+export function frameDurations(animation: AtlasAnimation): number[] {
+  const base = 1000 / animation.fps
+  const weights = animation.weights
+  if (weights === undefined) return animation.frames.map(() => base)
+  const total = weights.reduce((sum, w) => sum + w, 0)
+  return weights.map((w) => (base * w * weights.length) / total)
+}
+
+export function animationDurationMs(animation: AtlasAnimation): number {
+  return frameDurations(animation).reduce((sum, d) => sum + d, 0)
+}
+
+function frameIndexAt(durations: number[], elapsedMs: number): number {
+  let acc = 0
+  for (let i = 0; i < durations.length; i += 1) {
+    acc += durations[i]
+    if (elapsedMs < acc) return i
+  }
+  return durations.length - 1
+}
+
 export function startPlayback(animation: string): Playback {
   return { animation, elapsedMs: 0, finished: false }
 }
@@ -22,16 +43,15 @@ export function advancePlayback(
   dtMs: number,
 ): PlaybackStep {
   const dt = Number.isFinite(dtMs) && dtMs > 0 ? dtMs : 0
+  const durations = frameDurations(animation)
   const count = animation.frames.length
-  const frameDuration = 1000 / animation.fps
-  const duration = frameDuration * count
+  const duration = durations.reduce((sum, d) => sum + d, 0)
 
   if (animation.loop) {
     const elapsed = (playback.elapsedMs + dt) % duration
-    const index = Math.min(count - 1, Math.floor(elapsed / frameDuration))
     return {
       playback: { animation: playback.animation, elapsedMs: elapsed, finished: false },
-      frameSlot: animation.frames[index],
+      frameSlot: animation.frames[frameIndexAt(durations, elapsed)],
       justFinished: false,
     }
   }
@@ -52,10 +72,9 @@ export function advancePlayback(
       justFinished: true,
     }
   }
-  const index = Math.min(count - 1, Math.floor(elapsed / frameDuration))
   return {
     playback: { animation: playback.animation, elapsedMs: elapsed, finished: false },
-    frameSlot: animation.frames[index],
+    frameSlot: animation.frames[frameIndexAt(durations, elapsed)],
     justFinished: false,
   }
 }
