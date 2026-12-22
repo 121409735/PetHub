@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -11,6 +12,7 @@ import {
   net,
   protocol,
   screen,
+  shell,
   Tray,
   type Rectangle,
 } from 'electron'
@@ -34,8 +36,11 @@ import {
 import { clampToWorkArea, resolvePetPosition, workAreaAt, type WorkArea } from './placement'
 import { loadSettings, savePetPosition } from './settings'
 import { createCleanupRegistry, shouldQuitOnWindowAllClosed } from './lifecycle'
-import { loadPlugins, type NormalizedPanelRequest } from './plugins/loader'
+import type { NormalizedPanelRequest } from './plugins/loader'
+import { createPluginManager, type PluginManager } from './plugins/manager'
+import { panelSwitchEvents } from './plugins/panelEvents'
 import { PluginRegistry } from './plugins/registry'
+import { createClipboardService } from './services/clipboard'
 import { createHttpService } from './services/httpService'
 import { createPluginStorage } from './services/storage'
 import {
@@ -55,6 +60,7 @@ app.setPath('userData', APP_DATA_DIR)
 const SETTINGS_PATH = join(APP_DATA_DIR, 'settings.json')
 const PLUGIN_BUILD_DIR = join(APP_DATA_DIR, 'plugin-build')
 const PLUGIN_STORAGE_DIR = join(APP_DATA_DIR, 'plugin-storage')
+const PLUGIN_STATE_PATH = join(APP_DATA_DIR, 'plugin-state.json')
 const PET_DIMENSIONS = { width: PET_SIZE, height: PET_SIZE }
 const DRAG_POLL_MS = 16
 const MENU_ACTIONS = ['about', 'hide', 'quit'] as const
@@ -96,6 +102,7 @@ let tray: Tray | null = null
 let hiddenToTray = false
 let isQuitting = false
 let pluginRegistry = new PluginRegistry()
+let pluginManager: PluginManager | null = null
 const cleanup = createCleanupRegistry()
 
 function builtinPluginsRoot(): string {
@@ -108,6 +115,19 @@ function sdkEntryPath(): string {
   return app.isPackaged
     ? join(process.resourcesPath, 'plugin-sdk', 'index.ts')
     : join(app.getAppPath(), '../../packages/plugin-sdk/src/index.ts')
+}
+
+function uiEntryPath(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'ui', 'index.tsx')
+    : join(app.getAppPath(), '../../packages/ui/src/index.tsx')
+}
+
+function pluginRoots(): Array<{ dir: string; builtin: boolean }> {
+  return [
+    { dir: builtinPluginsRoot(), builtin: true },
+    { dir: join(APP_DATA_DIR, 'plugins'), builtin: false },
+  ]
 }
 
 function primaryWorkArea(): WorkArea {
@@ -341,9 +361,13 @@ function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): voi
   }
 
   if (panelWindow !== null && !panelWindow.win.isDestroyed()) {
+    const previous = panelWindow.state
     panelSession.open(state, pet.baseRect, workAreaForPoint(petCenter(pet)))
     panelWindow.state = state
     panelWindow.win.webContents.send(IPC.panelStateEvent, state)
+    for (const event of panelSwitchEvents(previous, state)) {
+      pluginManager?.emitPanelEvent(event.pluginId, event.type, event.panelId)
+    }
     return
   }
   if (panelWindow !== null) {
@@ -372,6 +396,9 @@ function openPluginPanel(pluginId: string, request: NormalizedPanelRequest): voi
   })
 
   sendPanelOpenState(true)
+  for (const event of panelSwitchEvents(null, state)) {
+    pluginManager?.emitPanelEvent(event.pluginId, event.type, event.panelId)
+  }
 }
 
 function closePluginPanel(options: { restorePet: boolean }): Rectangle | null {
@@ -385,6 +412,7 @@ function closePluginPanel(options: { restorePet: boolean }): Rectangle | null {
     movePetTo(pet, { x: closed.prePanelRect.x, y: closed.prePanelRect.y })
   }
   sendPanelOpenState(false)
+  pluginManager?.emitPanelEvent(closed.current.pluginId, 'panelClose', closed.current.panelId)
   return closed.prePanelRect
 }
 
@@ -398,6 +426,14 @@ function showPluginToast(pluginId: string, message: string): void {
     return
   }
   console.log(`[plugins] ${pluginId} toast: ${message}`)
+}
+
+function showPluginSay(pluginId: string, message: string): void {
+  if (pet !== null && !pet.win.isDestroyed()) {
+    pet.win.webContents.send(IPC.say, message)
+    return
+  }
+  console.log(`[plugins] ${pluginId} say: ${message}`)
 }
 
 async function confirmDomainAccess(pluginId: string, origin: string): Promise<boolean> {
@@ -598,11 +634,16 @@ ipcMain.on(IPC.runCommand, (event, commandId: unknown) => {
     .then(() => command.run())
     .catch((err: unknown) => {
       const message = err instanceof Error ? err.message : String(err)
-      pluginRegistry.recordError({
+      const error = {
         pluginId: command.pluginId,
-        stage: 'runtime',
+        stage: 'runtime' as const,
         message: `命令「${command.label}」执行失败：${message}`,
-      })
+      }
+      if (pluginManager !== null) {
+        pluginManager.recordError(error)
+      } else {
+        pluginRegistry.recordError(error)
+      }
       console.error(`[plugins] ${command.pluginId} 命令执行失败：${message}`)
     })
 })
@@ -615,6 +656,53 @@ ipcMain.on(IPC.panelClose, (event) => {
 ipcMain.handle(IPC.panelGetState, (event) => {
   const owned = currentPanelWindow(event)
   return owned ? owned.state : null
+})
+
+ipcMain.handle(IPC.panelClipboardWrite, (event, text: unknown) => {
+  if (!currentPanelWindow(event)) return
+  if (typeof text !== 'string') throw new Error('剪贴板内容必须是字符串')
+  clipboard.writeText(text)
+})
+
+ipcMain.handle(IPC.panelClipboardRead, (event) => {
+  if (!currentPanelWindow(event)) return ''
+  return clipboard.readText()
+})
+
+ipcMain.handle(IPC.panelSay, (event, text: unknown) => {
+  const owned = currentPanelWindow(event)
+  if (!owned) return
+  if (typeof text !== 'string' || text.trim() === '') return
+  showPluginSay(owned.state.pluginId, text.trim())
+})
+
+ipcMain.handle(IPC.panelPluginsList, (event) => {
+  if (!currentPanelWindow(event)) return []
+  return pluginManager === null ? [] : pluginManager.list()
+})
+
+ipcMain.handle(IPC.panelPluginsSetEnabled, async (event, id: unknown, enabled: unknown) => {
+  if (!currentPanelWindow(event)) return
+  if (typeof id !== 'string' || typeof enabled !== 'boolean') {
+    throw new Error('setEnabled 需要插件 id 与布尔开关')
+  }
+  if (pluginManager !== null) await pluginManager.setEnabled(id, enabled)
+})
+
+ipcMain.handle(IPC.panelPluginsReveal, async (event, id: unknown) => {
+  if (!currentPanelWindow(event)) return
+  if (typeof id !== 'string') throw new Error('reveal 需要插件 id')
+  if (pluginManager !== null) await pluginManager.reveal(id)
+})
+
+ipcMain.handle(IPC.panelPluginsErrors, (event) => {
+  if (!currentPanelWindow(event)) return []
+  return pluginManager === null ? [] : pluginManager.errors()
+})
+
+ipcMain.handle(IPC.panelPluginsLogs, (event) => {
+  if (!currentPanelWindow(event)) return []
+  return pluginManager === null ? [] : pluginManager.logs()
 })
 
 function reflowPetIntoWorkArea(): void {
@@ -668,19 +756,43 @@ void app.whenReady().then(async () => {
     confirmDomain: confirmDomainAccess,
   })
   const pluginStorage = createPluginStorage({ baseDir: PLUGIN_STORAGE_DIR })
-  pluginRegistry = await loadPlugins({
-    roots: [builtinPluginsRoot(), join(APP_DATA_DIR, 'plugins')],
+  pluginManager = createPluginManager({
+    roots: pluginRoots(),
     buildDir: PLUGIN_BUILD_DIR,
     sdkEntry: sdkEntryPath(),
+    uiEntry: uiEntryPath(),
+    statePath: PLUGIN_STATE_PATH,
+    revealPlugin: async (dir) => {
+      const result = await shell.openPath(dir)
+      if (result !== '') console.error(`[plugins] 打开插件目录失败：${result}`)
+    },
     handlers: {
       openPanel: openPluginPanel,
       toast: showPluginToast,
+      say: showPluginSay,
     },
     services: {
       http: httpService,
       storage: pluginStorage,
+      clipboard: createClipboardService(),
+    },
+    log: (line) => console.log(line),
+    onChanged: (registry) => {
+      pluginRegistry = registry
+      if (pet !== null && !pet.win.isDestroyed()) {
+        pet.win.webContents.send(IPC.commands, registry.menuCommands())
+      }
+      if (panelWindow !== null && !panelWindow.win.isDestroyed()) {
+        if (!registry.hasPlugin(panelWindow.state.pluginId)) {
+          closePluginPanel({ restorePet: true })
+        } else {
+          panelWindow.win.webContents.send(IPC.panelReload)
+        }
+      }
     },
   })
+  await pluginManager.reload()
+  pluginManager.startWatching()
   createWindow()
 
   screen.on('display-metrics-changed', reflowPetIntoWorkArea)
@@ -691,6 +803,7 @@ void app.whenReady().then(async () => {
     isQuitting = true
     closePluginPanel({ restorePet: false })
     cleanup.runAll()
+    void pluginManager?.dispose()
   })
 
   app.on('activate', () => {

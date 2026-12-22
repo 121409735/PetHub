@@ -1,5 +1,5 @@
 import { Component, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import type { PanelState } from '../../shared/ipc'
+import type { PanelPluginsApi, PanelState } from '../../shared/ipc'
 
 const TOAST_DURATION_MS = 1800
 
@@ -7,6 +7,12 @@ interface PanelComponentProps {
   props: Record<string, unknown>
   close(): void
   toast(message: string): void
+  say(message: string): void
+  clipboard: {
+    writeText(text: string): Promise<void>
+    readText(): Promise<string>
+  }
+  plugins: PanelPluginsApi
 }
 
 interface LoadedPanel {
@@ -60,6 +66,7 @@ export function PanelApp() {
   const [state, setState] = useState<PanelState | null>(null)
   const [loaded, setLoaded] = useState<LoadedPanel>({ key: '', Component: null, error: null })
   const [toastText, setToastText] = useState<string | null>(null)
+  const [reloadSeq, setReloadSeq] = useState(0)
   const toastTimer = useRef<number | null>(null)
 
   const showToast = (message: string): void => {
@@ -77,8 +84,18 @@ export function PanelApp() {
     void panel.getPanelState().then((next) => {
       if (!cancelled && next !== null) setState(next)
     })
-    const offState = panel.onPanelState((next) => setState(next))
+    const offState = panel.onPanelState((next) => {
+      setState(next)
+      setToastText(null)
+    })
     const offToast = panel.onToast((message) => showToast(message))
+    const offReload = panel.onReload(() => {
+      setToastText(null)
+      setReloadSeq((value) => value + 1)
+      void panel.getPanelState().then((next) => {
+        if (!cancelled && next !== null) setState(next)
+      })
+    })
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') panel.closePanel()
     }
@@ -87,6 +104,7 @@ export function PanelApp() {
       cancelled = true
       offState()
       offToast()
+      offReload()
       window.removeEventListener('keydown', onKeyDown)
       if (toastTimer.current !== null) {
         window.clearTimeout(toastTimer.current)
@@ -100,14 +118,14 @@ export function PanelApp() {
 
   useEffect(() => {
     if (pluginId === '' || panelId === '') return
-    const key = `${pluginId}:${panelId}`
+    const key = `${pluginId}:${panelId}:${reloadSeq}`
     let cancelled = false
     setLoaded({ key, Component: null, error: null })
 
     const boot = globalThis as PluginBundleGlobal
-    delete boot.__petPluginBundle
+    boot.__petPluginBundle = undefined
     const script = document.createElement('script')
-    script.src = `pethub-plugin://panel/${encodeURIComponent(pluginId)}/panel.js`
+    script.src = `pethub-plugin://panel/${encodeURIComponent(pluginId)}/panel.js?rev=${reloadSeq}`
     script.async = true
     script.onload = () => {
       if (cancelled) return
@@ -130,12 +148,12 @@ export function PanelApp() {
       script.onerror = null
       script.remove()
     }
-  }, [pluginId, panelId])
+  }, [pluginId, panelId, reloadSeq])
 
   if (state === null) return null
 
   const close = (): void => window.petPanel.closePanel()
-  const key = `${state.pluginId}:${state.panelId}`
+  const key = `${state.pluginId}:${state.panelId}:${reloadSeq}`
   const ready = loaded.key === key
   const Active = ready ? loaded.Component : null
   const error = ready ? loaded.error : null
@@ -154,7 +172,19 @@ export function PanelApp() {
             <div className="panel-error">{error}</div>
           ) : Active !== null ? (
             <PanelErrorBoundary key={key}>
-              <Active props={state.props} close={close} toast={showToast} />
+              <Active
+                props={state.props}
+                close={close}
+                toast={showToast}
+                say={(message) => {
+                  void window.petPanel.say(message)
+                }}
+                clipboard={{
+                  writeText: (text) => window.petPanel.writeClipboard(text),
+                  readText: () => window.petPanel.readClipboard(),
+                }}
+                plugins={window.petPanel.plugins}
+              />
             </PanelErrorBoundary>
           ) : (
             <div className="panel-loading">加载中…</div>

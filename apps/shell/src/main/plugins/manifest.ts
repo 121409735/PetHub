@@ -10,6 +10,7 @@ const manifestSchema = z.object({
   version: z.string().min(1),
   icon: z.string().min(1),
   permissions: z.array(z.string()),
+  protected: z.boolean().optional(),
 })
 
 export interface PluginManifest {
@@ -18,6 +19,7 @@ export interface PluginManifest {
   version: string
   icon: string
   permissions: string[]
+  protected?: boolean
 }
 
 export type ManifestResult =

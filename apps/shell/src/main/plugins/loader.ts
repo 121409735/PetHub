@@ -1,22 +1,29 @@
 import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import type { HttpRequestOptions, HttpResponse, PetApi, PluginDefinition } from '@pet/plugin-sdk'
+import type {
+  ClipboardApi,
+  HttpRequestOptions,
+  HttpResponse,
+  PetApi,
+  PetEvent,
+  PetEventPayload,
+  PluginDefinition,
+  PluginsApi,
+} from '@pet/plugin-sdk'
 import { compilePlugin } from './compile'
 import { parseManifest } from './manifest'
-import { PluginRegistry, type PendingCommand } from './registry'
+import {
+  PluginRegistry,
+  type PendingCommand,
+  type PluginHandlers,
+  type PluginMeta,
+  type PluginRuntime,
+  type NormalizedPanelRequest,
+} from './registry'
 import type { PluginError } from './types'
 
-export interface NormalizedPanelRequest {
-  panelId: string
-  title?: string
-  props: Record<string, unknown>
-}
-
-export interface PluginHandlers {
-  openPanel(pluginId: string, request: NormalizedPanelRequest): void
-  toast(pluginId: string, message: string): void
-}
+export type { NormalizedPanelRequest, PluginHandlers } from './registry'
 
 export interface PluginServices {
   http: {
@@ -31,13 +38,23 @@ export interface PluginServices {
     set(pluginId: string, key: string, value: unknown): Promise<void>
     remove(pluginId: string, key: string): Promise<void>
   }
+  clipboard: ClipboardApi
+  plugins: PluginsApi
+}
+
+export interface PluginRoot {
+  dir: string
+  builtin: boolean
 }
 
 export interface LoadOptions {
-  roots: string[]
+  roots: Array<string | PluginRoot>
   buildDir: string
   sdkEntry: string
+  uiEntry: string
+  disabled?: readonly string[]
   log?: (line: string) => void
+  onError?: (error: PluginError) => void
   handlers?: PluginHandlers
   services?: PluginServices
 }
@@ -51,6 +68,17 @@ function unavailableServices(): PluginServices {
       get: unavailable('storage'),
       set: unavailable('storage'),
       remove: unavailable('storage'),
+    },
+    clipboard: {
+      writeText: unavailable('clipboard'),
+      readText: unavailable('clipboard'),
+    },
+    plugins: {
+      list: unavailable('plugins'),
+      setEnabled: unavailable('plugins'),
+      reveal: unavailable('plugins'),
+      errors: unavailable('plugins'),
+      logs: unavailable('plugins'),
     },
   }
 }
@@ -115,13 +143,23 @@ function normalizePanelRequest(pluginId: string, request: unknown): NormalizedPa
   return { panelId: id, ...(title !== '' ? { title } : {}), props }
 }
 
-function createPetApi(
-  pluginId: string,
-  permissions: readonly string[],
-  pending: PendingCommand[],
-  handlers: PluginHandlers,
-  services: PluginServices,
-): PetApi {
+function requireMessage(message: unknown, api: string): string {
+  if (typeof message !== 'string' || message.trim() === '') {
+    throw new Error(`${api} 需要非空消息`)
+  }
+  return message.trim()
+}
+
+interface PluginContext {
+  pluginId: string
+  pending: PendingCommand[]
+  handlers: PluginHandlers
+  services: PluginServices
+  listeners: Map<string, Set<(payload: PetEventPayload) => void>>
+}
+
+function createPetApi(context: PluginContext, permissions: readonly string[]): PetApi {
+  const { pluginId, pending, handlers, services, listeners } = context
   return {
     command(label, options) {
       if (typeof label !== 'string' || label.trim() === '') {
@@ -139,11 +177,28 @@ function createPetApi(
         handlers.openPanel(pluginId, normalizePanelRequest(pluginId, request))
       },
       toast(message) {
-        if (typeof message !== 'string' || message.trim() === '') {
-          throw new Error('pet.ui.toast 需要非空消息')
-        }
-        handlers.toast(pluginId, message.trim())
+        handlers.toast(pluginId, requireMessage(message, 'pet.ui.toast'))
       },
+    },
+    say(message) {
+      handlers.say(pluginId, requireMessage(message, 'pet.say'))
+    },
+    on(event: PetEvent, handler) {
+      if (event !== 'panelOpen' && event !== 'panelClose') {
+        throw new Error(`pet.on 不支持事件「${String(event)}」（支持 panelOpen/panelClose）`)
+      }
+      if (typeof handler !== 'function') {
+        throw new Error('pet.on 需要回调函数')
+      }
+      let set = listeners.get(event)
+      if (set === undefined) {
+        set = new Set()
+        listeners.set(event, set)
+      }
+      set.add(handler)
+      return () => {
+        set?.delete(handler)
+      }
     },
     http: {
       request(request) {
@@ -161,6 +216,15 @@ function createPetApi(
         return services.storage.remove(pluginId, key)
       },
     },
+    clipboard: {
+      writeText(text) {
+        return services.clipboard.writeText(text)
+      },
+      readText() {
+        return services.clipboard.readText()
+      },
+    },
+    plugins: services.plugins,
   }
 }
 
@@ -175,50 +239,87 @@ function loadDefinition(outfile: string): PluginDefinition {
   return candidate as PluginDefinition
 }
 
+function normalizeRoots(roots: LoadOptions['roots']): PluginRoot[] {
+  return roots.map((root) => (typeof root === 'string' ? { dir: root, builtin: false } : root))
+}
+
 export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry> {
   const log = options.log ?? ((line: string) => console.log(line))
   const handlers: PluginHandlers = options.handlers ?? {
     openPanel: (pluginId, request) => log(`[plugins] ${pluginId} 请求打开面板 ${request.panelId}`),
     toast: (pluginId, message) => log(`[plugins] ${pluginId} toast: ${message}`),
+    say: (pluginId, message) => log(`[plugins] ${pluginId} say: ${message}`),
   }
   const services: PluginServices = options.services ?? unavailableServices()
+  const disabled = new Set(options.disabled ?? [])
   const registry = new PluginRegistry()
 
-  const dirs: Array<{ dir: string; dirName: string }> = []
-  for (const root of options.roots) {
-    for (const name of await listPluginDirs(root)) {
-      dirs.push({ dir: join(root, name), dirName: name })
+  const dirs: Array<{ dir: string; dirName: string; builtin: boolean }> = []
+  for (const root of normalizeRoots(options.roots)) {
+    for (const name of await listPluginDirs(root.dir)) {
+      dirs.push({ dir: join(root.dir, name), dirName: name, builtin: root.builtin })
     }
   }
 
-  const fail = (error: PluginError): void => {
-    registry.recordError(error)
+  const fail = (error: PluginError, meta?: Omit<PluginMeta, 'id'>): void => {
+    registry.recordError(error, meta)
+    options.onError?.(error)
     log(formatPluginError(error))
   }
 
-  for (const { dir, dirName } of dirs) {
+  for (const { dir, dirName, builtin } of dirs) {
+    const fallbackMeta = (id: string): PluginMeta => ({
+      id,
+      name: id,
+      version: '',
+      icon: '',
+      builtin,
+      protected: false,
+      dir,
+    })
+    const skipDisabled = (id: string): boolean => {
+      if (!disabled.has(id)) return false
+      registry.addDisabled(fallbackMeta(id))
+      log(`[plugins] ${id} 已禁用，跳过加载`)
+      return true
+    }
+
     const manifestPath = join(dir, 'plugin.json')
     let raw: string
     try {
       raw = await readFile(manifestPath, 'utf8')
     } catch (err) {
-      fail({
-        pluginId: dirName,
-        stage: 'manifest',
-        message: `缺少 plugin.json 或无法读取：${errMessage(err)}`,
-        file: manifestPath,
-      })
+      if (skipDisabled(dirName)) continue
+      fail(
+        {
+          pluginId: dirName,
+          stage: 'manifest',
+          message: `缺少 plugin.json 或无法读取：${errMessage(err)}`,
+          file: manifestPath,
+        },
+        fallbackMeta(dirName),
+      )
       continue
     }
 
     const parsed = parseManifest(raw, manifestPath, dirName)
     if (!parsed.ok) {
-      fail(parsed.error)
+      if (skipDisabled(parsed.error.pluginId)) continue
+      fail(parsed.error, fallbackMeta(parsed.error.pluginId))
       continue
     }
     const manifest = parsed.manifest
+    const meta: PluginMeta = {
+      id: manifest.id,
+      name: manifest.name,
+      version: manifest.version,
+      icon: manifest.icon,
+      builtin,
+      protected: manifest.protected === true,
+      dir,
+    }
 
-    if (registry.hasPlugin(manifest.id)) {
+    if (registry.getPlugin(manifest.id) !== undefined) {
       fail({
         pluginId: manifest.id,
         stage: 'manifest',
@@ -228,14 +329,21 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
       continue
     }
 
+    if (disabled.has(manifest.id)) {
+      registry.addDisabled(meta)
+      log(`[plugins] ${manifest.id} 已禁用，跳过加载`)
+      continue
+    }
+
     const compiled = await compilePlugin({
       pluginId: manifest.id,
       pluginDir: dir,
       buildDir: options.buildDir,
       sdkEntry: options.sdkEntry,
+      uiEntry: options.uiEntry,
     })
     if (!compiled.ok) {
-      fail(compiled.error)
+      fail(compiled.error, meta)
       continue
     }
     if (compiled.panelWarning) {
@@ -246,31 +354,45 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
     try {
       definition = loadDefinition(compiled.outfile)
     } catch (err) {
-      fail({
-        pluginId: manifest.id,
-        stage: 'load',
-        message: errMessage(err),
-        file: compiled.outfile,
-      })
+      fail(
+        {
+          pluginId: manifest.id,
+          stage: 'load',
+          message: errMessage(err),
+          file: compiled.outfile,
+        },
+        meta,
+      )
       continue
     }
 
     const pending: PendingCommand[] = []
+    const listeners = new Map<string, Set<(payload: PetEventPayload) => void>>()
     try {
       await definition.setup(
-        createPetApi(manifest.id, manifest.permissions, pending, handlers, services),
+        createPetApi(
+          { pluginId: manifest.id, pending, handlers, services, listeners },
+          manifest.permissions,
+        ),
       )
     } catch (err) {
-      fail({
-        pluginId: manifest.id,
-        stage: 'runtime',
-        message: `setup 抛出异常：${errMessage(err)}`,
-        file: compiled.outfile,
-      })
+      fail(
+        {
+          pluginId: manifest.id,
+          stage: 'runtime',
+          message: `setup 抛出异常：${errMessage(err)}`,
+          file: compiled.outfile,
+        },
+        meta,
+      )
       continue
     }
 
-    registry.addPlugin(manifest.id, manifest.icon, pending)
+    const runtime: PluginRuntime = {
+      listeners,
+      ...(definition.dispose !== undefined ? { dispose: () => definition.dispose?.() } : {}),
+    }
+    registry.addPlugin(meta, pending, runtime)
     log(`[plugins] 已加载 ${manifest.id}（${pending.length} 条命令）`)
   }
 

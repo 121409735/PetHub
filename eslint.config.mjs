@@ -10,6 +10,7 @@ export default tseslint.config(
       '**/.vite/**',
       '**/coverage/**',
       'apps/shell/tests/fixtures/**',
+      '.scratch/**',
     ],
   },
   js.configs.recommended,

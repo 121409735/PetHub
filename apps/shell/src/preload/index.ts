@@ -7,6 +7,8 @@ import {
   type PetMenuAction,
   type PetPanelApi,
   type PetPanelState,
+  type PluginErrorInfo,
+  type PluginInfo,
 } from '../shared/ipc'
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
@@ -32,6 +34,7 @@ const api: PetHostApi = {
   runCommand: (commandId: string) => ipcRenderer.send(IPC.runCommand, commandId),
   onCommands: (listener) => subscribe(IPC.commands, listener),
   onPanelState: (listener) => subscribe<PetPanelState>(IPC.panelState, listener),
+  onSay: (listener) => subscribe<string>(IPC.say, listener),
 }
 
 const panelApi: PetPanelApi = {
@@ -39,6 +42,18 @@ const panelApi: PetPanelApi = {
   onPanelState: (listener) => subscribe<PanelState>(IPC.panelStateEvent, listener),
   closePanel: () => ipcRenderer.send(IPC.panelClose),
   onToast: (listener: (message: string) => void) => subscribe<string>(IPC.toast, listener),
+  onReload: (listener) => subscribe(IPC.panelReload, listener),
+  writeClipboard: (text) => ipcRenderer.invoke(IPC.panelClipboardWrite, text) as Promise<void>,
+  readClipboard: () => ipcRenderer.invoke(IPC.panelClipboardRead) as Promise<string>,
+  say: (text) => ipcRenderer.invoke(IPC.panelSay, text) as Promise<void>,
+  plugins: {
+    list: () => ipcRenderer.invoke(IPC.panelPluginsList) as Promise<PluginInfo[]>,
+    setEnabled: (id, enabled) =>
+      ipcRenderer.invoke(IPC.panelPluginsSetEnabled, id, enabled) as Promise<void>,
+    reveal: (id) => ipcRenderer.invoke(IPC.panelPluginsReveal, id) as Promise<void>,
+    errors: () => ipcRenderer.invoke(IPC.panelPluginsErrors) as Promise<PluginErrorInfo[]>,
+    logs: () => ipcRenderer.invoke(IPC.panelPluginsLogs) as Promise<string[]>,
+  },
 }
 
 contextBridge.exposeInMainWorld('petHost', api)

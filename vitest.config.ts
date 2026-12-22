@@ -5,6 +5,7 @@ export default defineConfig({
     include: [
       'apps/*/src/**/*.test.{ts,tsx}',
       'packages/*/src/**/*.test.{ts,tsx}',
+      'plugins/*/*.test.{ts,tsx}',
       'plugins/*/src/**/*.test.{ts,tsx}',
     ],
   },

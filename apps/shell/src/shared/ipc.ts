@@ -56,6 +56,37 @@ export interface PetPanelState {
   open: boolean
 }
 
+export type PetEvent = 'panelOpen' | 'panelClose'
+
+export interface PetEventPayload {
+  type: PetEvent
+  pluginId: string
+  panelId: string
+}
+
+export type PluginStatus = 'loaded' | 'disabled' | 'error'
+
+export interface PluginInfo {
+  id: string
+  name: string
+  version: string
+  icon: string
+  builtin: boolean
+  protected: boolean
+  enabled: boolean
+  status: PluginStatus
+  commandCount: number
+  error?: { stage: string; message: string }
+}
+
+export interface PluginErrorInfo {
+  pluginId: string
+  stage: 'manifest' | 'compile' | 'load' | 'runtime' | 'panel'
+  message: string
+  file?: string
+  at: number
+}
+
 export const IPC = {
   setInteractive: 'pet:set-interactive',
   dragStart: 'pet:drag-start',
@@ -75,6 +106,16 @@ export const IPC = {
   panelStateEvent: 'pet:panel-state-event',
   panelClose: 'pet:panel-close',
   toast: 'pet:ui-toast',
+  say: 'pet:say',
+  panelClipboardWrite: 'pet:panel-clipboard-write',
+  panelClipboardRead: 'pet:panel-clipboard-read',
+  panelSay: 'pet:panel-say',
+  panelPluginsList: 'pet:panel-plugins-list',
+  panelPluginsSetEnabled: 'pet:panel-plugins-set-enabled',
+  panelPluginsReveal: 'pet:panel-plugins-reveal',
+  panelPluginsErrors: 'pet:panel-plugins-errors',
+  panelPluginsLogs: 'pet:panel-plugins-logs',
+  panelReload: 'pet:panel-reload',
 } as const
 
 export interface PetHostApi {
@@ -92,6 +133,15 @@ export interface PetHostApi {
   runCommand(commandId: string): void
   onCommands(listener: (commands: MenuCommand[]) => void): () => void
   onPanelState(listener: (state: PetPanelState) => void): () => void
+  onSay(listener: (message: string) => void): () => void
+}
+
+export interface PanelPluginsApi {
+  list(): Promise<PluginInfo[]>
+  setEnabled(id: string, enabled: boolean): Promise<void>
+  reveal(id: string): Promise<void>
+  errors(): Promise<PluginErrorInfo[]>
+  logs(): Promise<string[]>
 }
 
 export interface PetPanelApi {
@@ -99,4 +149,9 @@ export interface PetPanelApi {
   onPanelState(listener: (state: PanelState) => void): () => void
   closePanel(): void
   onToast(listener: (message: string) => void): () => void
+  onReload(listener: () => void): () => void
+  writeClipboard(text: string): Promise<void>
+  readClipboard(): Promise<string>
+  say(text: string): Promise<void>
+  plugins: PanelPluginsApi
 }

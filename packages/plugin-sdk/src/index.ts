@@ -9,10 +9,60 @@ export interface PanelRequest {
   props?: Record<string, unknown>
 }
 
-export interface PanelProps {
-  props: Record<string, unknown>
+export interface ClipboardApi {
+  writeText(text: string): Promise<void>
+  readText(): Promise<string>
+}
+
+export interface PluginErrorInfo {
+  pluginId: string
+  stage: 'manifest' | 'compile' | 'load' | 'runtime' | 'panel'
+  message: string
+  file?: string
+  at: number
+}
+
+export type PluginStatus = 'loaded' | 'disabled' | 'error'
+
+export interface PluginInfo {
+  id: string
+  name: string
+  version: string
+  icon: string
+  builtin: boolean
+  protected: boolean
+  enabled: boolean
+  status: PluginStatus
+  commandCount: number
+  error?: { stage: string; message: string }
+}
+
+export interface PluginsApi {
+  list(): Promise<PluginInfo[]>
+  setEnabled(id: string, enabled: boolean): Promise<void>
+  reveal(id: string): Promise<void>
+  errors(): Promise<PluginErrorInfo[]>
+  logs(): Promise<string[]>
+}
+
+export type PetEvent = 'panelOpen' | 'panelClose'
+
+export interface PetEventPayload {
+  type: PetEvent
+  pluginId: string
+  panelId: string
+}
+
+export interface PanelHost {
   close(): void
   toast(message: string): void
+  say(message: string): void
+  clipboard: ClipboardApi
+  plugins: PluginsApi
+}
+
+export interface PanelProps extends PanelHost {
+  props: Record<string, unknown>
 }
 
 export type PanelComponent = (props: PanelProps) => unknown
@@ -52,12 +102,17 @@ export interface StorageApi {
 export interface PetApi {
   command(label: string, options: CommandOptions): void
   ui: UiApi
+  say(message: string): void
+  on(event: PetEvent, handler: (payload: PetEventPayload) => void): () => void
   http: HttpApi
   storage: StorageApi
+  clipboard: ClipboardApi
+  plugins: PluginsApi
 }
 
 export interface PluginDefinition {
   setup(pet: PetApi): void | Promise<void>
+  dispose?(): void | Promise<void>
   panels?: Record<string, PanelComponent>
 }
 

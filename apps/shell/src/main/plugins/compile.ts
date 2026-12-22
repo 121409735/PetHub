@@ -136,6 +136,7 @@ export async function compilePlugin(options: {
   pluginDir: string
   buildDir: string
   sdkEntry: string
+  uiEntry: string
 }): Promise<CompileResult> {
   const entry = resolveEntry(options.pluginDir)
   if (entry === null) {
@@ -162,7 +163,7 @@ export async function compilePlugin(options: {
       target: 'node22',
       jsx: 'automatic',
       outfile,
-      alias: { '@pet/plugin-sdk': options.sdkEntry },
+      alias: { '@pet/plugin-sdk': options.sdkEntry, '@pet/ui': options.uiEntry },
       plugins: [hostReactPlugin()],
       logLevel: 'silent',
     })
@@ -190,7 +191,7 @@ export async function compilePlugin(options: {
       jsx: 'automatic',
       define: { 'process.env.NODE_ENV': '"production"' },
       outfile: panelOutfile,
-      alias: { '@pet/plugin-sdk': options.sdkEntry },
+      alias: { '@pet/plugin-sdk': options.sdkEntry, '@pet/ui': options.uiEntry },
       plugins: [panelRuntimePlugin()],
       logLevel: 'silent',
     })

@@ -16,7 +16,16 @@ const PANEL_FIXTURES_ROOT = join(
   'plugins-panel',
 )
 const HTTP_FIXTURES_ROOT = join(process.cwd(), 'apps', 'shell', 'tests', 'fixtures', 'plugins-http')
+const LIFECYCLE_FIXTURES_ROOT = join(
+  process.cwd(),
+  'apps',
+  'shell',
+  'tests',
+  'fixtures',
+  'plugins-lifecycle',
+)
 const SDK_ENTRY = join(process.cwd(), 'packages', 'plugin-sdk', 'src', 'index.ts')
+const UI_ENTRY = join(process.cwd(), 'packages', 'ui', 'src', 'index.tsx')
 
 let buildDir = ''
 
@@ -39,6 +48,7 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
       roots: [FIXTURES_ROOT],
       buildDir,
       sdkEntry: SDK_ENTRY,
+      uiEntry: UI_ENTRY,
       log: (line) => logs.push(line),
     })
 
@@ -68,7 +78,7 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
     expect(runtime?.stage).toBe('runtime')
     expect(runtime?.message).toContain('boom')
     expect(registry.menuCommands().some((cmd) => cmd.pluginId === 'runtime-throw')).toBe(false)
-    expect(registry.getPlugin('runtime-throw')).toEqual({
+    expect(registry.getPlugin('runtime-throw')).toMatchObject({
       id: 'runtime-throw',
       status: 'error',
       commandCount: 0,
@@ -90,6 +100,7 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
       roots: [join(buildDir, 'no-such-root')],
       buildDir,
       sdkEntry: SDK_ENTRY,
+      uiEntry: UI_ENTRY,
       log: () => {},
     })
     expect(registry.menuCommands()).toEqual([])
@@ -103,10 +114,12 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
       roots: [PANEL_FIXTURES_ROOT],
       buildDir,
       sdkEntry: SDK_ENTRY,
+      uiEntry: UI_ENTRY,
       log: () => {},
       handlers: {
         openPanel: (pluginId, request) => opened.push({ pluginId, request }),
         toast: (pluginId, message) => toasted.push({ pluginId, message }),
+        say: () => {},
       },
     })
 
@@ -142,10 +155,12 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
       roots: [HTTP_FIXTURES_ROOT],
       buildDir,
       sdkEntry: SDK_ENTRY,
+      uiEntry: UI_ENTRY,
       log: () => {},
       handlers: {
         openPanel: () => {},
         toast: (pluginId, message) => toasted.push({ pluginId, message }),
+        say: () => {},
       },
       services: {
         http: {
@@ -169,6 +184,17 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
           remove: async (pluginId, key) => {
             store.delete(`${pluginId}:${key}`)
           },
+        },
+        clipboard: {
+          writeText: async () => {},
+          readText: async () => '',
+        },
+        plugins: {
+          list: async () => [],
+          setEnabled: async () => {},
+          reveal: async () => {},
+          errors: async () => [],
+          logs: async () => [],
         },
       },
     })
@@ -200,8 +226,9 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
       roots: [HTTP_FIXTURES_ROOT],
       buildDir,
       sdkEntry: SDK_ENTRY,
+      uiEntry: UI_ENTRY,
       log: () => {},
-      handlers: { openPanel: () => {}, toast: () => {} },
+      handlers: { openPanel: () => {}, toast: () => {}, say: () => {} },
     })
     expect(registry.errors).toEqual([])
     await expect(async () => {
@@ -224,6 +251,7 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
         roots: [rootA, rootB],
         buildDir,
         sdkEntry: SDK_ENTRY,
+        uiEntry: UI_ENTRY,
         log: () => {},
       })
       expect(registry.menuCommands()).toHaveLength(1)
@@ -233,5 +261,50 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }
+  })
+
+  it('绑定 pet.say / pet.on，并在 dispose 后停止分发事件', async () => {
+    const probe = (
+      globalThis as unknown as {
+        __lifecycleProbe?: { events: string[]; disposed: boolean }
+      }
+    ).__lifecycleProbe ?? { events: [], disposed: false }
+    probe.events.length = 0
+    probe.disposed = false
+    ;(globalThis as unknown as { __lifecycleProbe: typeof probe }).__lifecycleProbe = probe
+
+    const said: Array<{ pluginId: string; message: string }> = []
+    const registry = await loadPlugins({
+      roots: [LIFECYCLE_FIXTURES_ROOT],
+      buildDir,
+      sdkEntry: SDK_ENTRY,
+      uiEntry: UI_ENTRY,
+      log: () => {},
+      handlers: {
+        openPanel: () => {},
+        toast: () => {},
+        say: (pluginId, message) => said.push({ pluginId, message }),
+      },
+    })
+
+    expect(registry.errors).toEqual([])
+    expect(said).toEqual([{ pluginId: 'lifecycle-demo', message: '准备就绪' }])
+
+    registry.emitEvent('lifecycle-demo', {
+      type: 'panelClose',
+      pluginId: 'lifecycle-demo',
+      panelId: 'main',
+    })
+    expect(probe.events).toEqual(['close:lifecycle-demo:main'])
+
+    await registry.dispose()
+    expect(probe.disposed).toBe(true)
+    registry.emitEvent('lifecycle-demo', {
+      type: 'panelClose',
+      pluginId: 'lifecycle-demo',
+      panelId: 'main',
+    })
+    expect(probe.events).toHaveLength(1)
+    expect(registry.menuCommands()).toEqual([])
   })
 })
