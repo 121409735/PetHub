@@ -25,3 +25,8 @@
 ## 关联
 
 施工图 §4.4/§5.3；ADR-0005；承 022 验收项；下游 026
+
+## 完成记录（2026-12-22）
+
+- 离线无法安装 pixi.js / pixi-live2d-display 与 Cubism Core，插件不静态引第三方包，改为运行期 hook `globalThis.__PET_LIVE2D_RUNTIME__`（契约与版本锁定写进 `plugins/live2d-avatar/README.md`：pixi.js 6.5.10 + pixi-live2d-display 0.4.0 + Cubism Web SDK 5-r.1；授权由使用者承担）；未注入时 mount 明确报错→宿主回退内置并在管理器可见；动作映射纯函数（idle/drag/work/lie 循环、未映射非循环回 idle 且已 idle 不重复切、循环语义缺失保持上一动作、idle 缺失保持不动）、dropBounce 透传；`hitMask` 兜底未实现（hitTest 全委托 SDK 句柄）；真实 Cubism 渲染未验证，CDP 注入假运行时 19/19（模型 URL 解析、180×220 尺寸与 dpr、映射、摸头与透明区穿透、dispose 配对、10 次往返 create/dispose 各 10）
+- 遗留：真实 Cubism 模型渲染待联网接入运行时后实机验证（含 10 次切换内存与 hitMask 采样）

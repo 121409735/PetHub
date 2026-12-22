@@ -19,3 +19,7 @@
 ## 关联
 
 014 反馈、009 白名单设计
+
+## 完成记录（2026-12-22）
+
+- 发现 `*://*` 不带端口只匹配默认端口（本地 3212 仍弹窗），httpPolicy 补端口通配语法 `*://*:*`（port='any'，兼容 IPv6），parsePermission/isHostAllowed 单测补全端口通配；http-sender 清单改 `["*://*:*"]` 后任意域名+端口不再弹确认；verify-http-sender 去掉弹窗步骤并补持久化等待（14/14），verify-panel-resize CDP 10/10；用户人工目视检查通过（2026-12-22），跳过进一步实机验证

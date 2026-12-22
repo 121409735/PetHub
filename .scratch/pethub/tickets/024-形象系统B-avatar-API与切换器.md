@@ -25,3 +25,7 @@ SDK v0.2 增加 `pet.avatar`（register/list/active/activate/onChanged）；主�
 ## 关联
 
 施工图 §4/§5.1/§8；ADR-0005；上游 023，下游 025
+
+## 完成记录（2026-12-22）
+
+- 与施工图三处偏差——①SDK 无 `register()`，改为插件清单声明 `renderer`+`avatar` 入口，主进程 esbuild 编译 `avatar.js`（iife，global `__petAvatarBundle`），宠物窗按 `scriptUrl?rev` 加载并校验 renderer 一致；②mount ctx 用 `baseUrl` 而非 `manifest.dir`；③`avatar:changed` 载荷为 `{activeId}` 而非完整 active。新增 `pethub-avatar://packs/user/<id>/<rel>` 协议（CSP 加 `pethub-avatar:`）；`pet.avatar`（activate 校验 permissions 含 `avatar`）与面板 IPC；按 sizeHint 动态调窗（底部中心保持，面板开则贴面板顶重叠 8 DIP），`builtin` 挂载失败只记错误不广播防循环；内置 `avatar-switcher`（缩略图、错误置灰、使用中）；CDP 16/16（尺寸 200×160、吸附、摸头、挂起 5s 超时回退并记 `avatar:hang-test`）
