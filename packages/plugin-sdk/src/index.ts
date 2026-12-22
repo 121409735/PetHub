@@ -1,6 +1,27 @@
+export const SDK_VERSION = '0.2.0'
+
 export interface CommandOptions {
+  /** 命令稳定 id（可选）；缺省用注册序号，插件内唯一即可 */
+  id?: string
   icon?: string
+  /** 分组名（菜单/命令面板展示用） */
+  group?: string
+  /** 同组排序权重，越小越靠前 */
+  order?: number
   run: () => void | Promise<void>
+}
+
+export interface CommandInfo {
+  id: string
+  pluginId: string
+  label: string
+  icon: string
+  group?: string
+}
+
+export interface CommandsApi {
+  list(): Promise<CommandInfo[]>
+  run(id: string): Promise<void>
 }
 
 export interface PanelRequest {
@@ -31,6 +52,7 @@ export interface PluginErrorInfo {
   stage: 'manifest' | 'compile' | 'load' | 'runtime' | 'panel'
   message: string
   file?: string
+  stack?: string
   at: number
 }
 
@@ -46,6 +68,7 @@ export interface PluginInfo {
   enabled: boolean
   status: PluginStatus
   commandCount: number
+  permissions: string[]
   error?: { stage: string; message: string }
 }
 
@@ -70,6 +93,68 @@ export type AvatarAction =
   | 'lie'
   | 'walk'
 
+export interface AvatarSize {
+  width: number
+  height: number
+}
+
+export interface AvatarAnchor {
+  x: number
+  y: number
+}
+
+export interface AvatarManifest {
+  schemaVersion: 1
+  id: string
+  name: string
+  version: string
+  renderer: string
+  size: AvatarSize
+  anchor: AvatarAnchor
+  preview?: string
+  resources: Record<string, string>
+  actions: Partial<Record<AvatarAction, string>>
+  hitMask?: string
+}
+
+/** 宿主交付给渲染器的画布（结构最小集，避免 SDK 依赖 DOM 类型库） */
+export interface AvatarCanvas {
+  width: number
+  height: number
+  style: { width: string; height: string; display: string }
+  getContext(contextId: string, options?: unknown): unknown
+  getBoundingClientRect(): { width: number; height: number; left: number; top: number }
+}
+
+export interface AvatarMountContext {
+  canvas: AvatarCanvas
+  size: AvatarSize
+  dpr: number
+  manifest: AvatarManifest
+  baseUrl: string | null
+  onError(message: string): void
+}
+
+export interface AvatarTickResult {
+  finished?: boolean
+}
+
+export interface AvatarAdapterV0 {
+  setAction(action: AvatarAction, opts?: { dropBounce?: boolean }): void
+  tick(dtMs: number): AvatarTickResult
+  hitTest?(x: number, y: number): boolean
+  resize?(size: AvatarSize, dpr: number): void
+  dispose(): void
+}
+
+export interface AvatarProviderV0 {
+  renderer: string
+  mount(context: AvatarMountContext): Promise<AvatarAdapterV0>
+}
+
+export type AvatarAdapter = AvatarAdapterV0
+export type AvatarProvider = AvatarProviderV0
+
 export interface AvatarInfo {
   id: string
   name: string
@@ -77,8 +162,8 @@ export interface AvatarInfo {
   renderer: string
   source: 'builtin' | 'user'
   thumbnail?: string
-  sizeHint: { width: number; height: number }
-  anchor: { x: number; y: number }
+  sizeHint: AvatarSize
+  anchor: AvatarAnchor
   actions: Partial<Record<AvatarAction, string>>
   available: boolean
   error?: { stage: 'manifest' | 'renderer' | 'load'; message: string }
@@ -111,9 +196,28 @@ export interface PetEventPayload {
   panelId: string
 }
 
+export type LogLevel = 'info' | 'warn' | 'error'
+
+export interface BusInvokeOptions {
+  timeoutMs?: number
+}
+
+export type BusHandler = (payload: unknown) => unknown | Promise<unknown>
+export type BusListener = (payload: unknown) => void
+
+export interface PetBusApi {
+  provide(name: string, handler: BusHandler): () => void
+  invoke(name: string, payload?: unknown, options?: BusInvokeOptions): Promise<unknown>
+  emit(topic: string, payload?: unknown): void
+  on(topic: string, listener: BusListener): () => void
+}
+
+export type PanelMessageHandler = (action: string, payload: unknown) => unknown | Promise<unknown>
+
 export interface PanelHost {
   close(): void
-  send(action: string, payload?: unknown): void
+  /** 向本插件 setup 的 onPanelMessage 发消息，可等待其返回值（请求-响应） */
+  send(action: string, payload?: unknown): Promise<unknown>
   toast(message: string): void
   say(message: string): void
   clipboard: ClipboardApi
@@ -121,6 +225,7 @@ export interface PanelHost {
   http: HttpApi
   plugins: PluginsApi
   avatar: PanelAvatarApi
+  commands: CommandsApi
 }
 
 export interface PanelProps extends PanelHost {
@@ -149,6 +254,7 @@ export interface HttpResponse {
   headers: Record<string, string>
   body: string
   url: string
+  truncated?: boolean
 }
 
 export interface HttpApi {
@@ -163,11 +269,13 @@ export interface StorageApi {
 
 export interface PetApi {
   command(label: string, options: CommandOptions): void
+  commands: CommandsApi
   ui: UiApi
   say(message: string): void
   emote(action: AvatarAction | null): void
   notify(title: string, body?: string): void
-  onPanelMessage(handler: (action: string, payload: unknown) => void): () => void
+  log(level: LogLevel, message: string): void
+  onPanelMessage(handler: PanelMessageHandler): () => void
   on(event: PetEvent, handler: (payload: PetEventPayload) => void): () => void
   http: HttpApi
   storage: StorageApi
@@ -175,6 +283,7 @@ export interface PetApi {
   hotkey(accelerator: string, handler: () => void): () => void
   plugins: PluginsApi
   avatar: AvatarApi
+  bus: PetBusApi
 }
 
 export interface PluginDefinition {

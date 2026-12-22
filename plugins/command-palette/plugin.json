@@ -1,0 +1,8 @@
+{
+  "id": "command-palette",
+  "name": "命令面板",
+  "version": "0.1.0",
+  "icon": "command",
+  "permissions": [],
+  "sdk": "^0.2"
+}

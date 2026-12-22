@@ -1,7 +1,7 @@
 import type { AvatarAction, AvatarManifest } from './avatar'
 
 export const PET_SIZE = 128
-export const BUBBLE_SIZE = { width: 160, height: 44 } as const
+export const BUBBLE_SIZE = { width: 200, height: 56 } as const
 export const CONTEXT_MENU_SIZE = { width: 176, height: 156 } as const
 export const PANEL_SIZE = { width: 360, height: 420 } as const
 export const PANEL_MIN_SIZE = { width: 360, height: 260 } as const
@@ -49,6 +49,7 @@ export interface MenuCommand {
   pluginId: string
   label: string
   icon: string
+  group?: string
 }
 
 export interface PanelState {
@@ -88,6 +89,7 @@ export interface PluginInfo {
   enabled: boolean
   status: PluginStatus
   commandCount: number
+  permissions: string[]
   error?: { stage: string; message: string }
 }
 
@@ -96,6 +98,7 @@ export interface PluginErrorInfo {
   stage: 'manifest' | 'compile' | 'load' | 'runtime' | 'panel'
   message: string
   file?: string
+  stack?: string
   at: number
 }
 
@@ -177,6 +180,8 @@ export const IPC = {
   panelPluginsReveal: 'pet:panel-plugins-reveal',
   panelPluginsErrors: 'pet:panel-plugins-errors',
   panelPluginsLogs: 'pet:panel-plugins-logs',
+  panelCommandsList: 'pet:panel-commands-list',
+  panelCommandsRun: 'pet:panel-commands-run',
   panelReload: 'pet:panel-reload',
   avatarList: 'avatar:list',
   avatarActivate: 'avatar:activate',
@@ -241,6 +246,14 @@ export interface PanelHttpResponse {
   headers: Record<string, string>
   body: string
   url: string
+  truncated?: boolean
+}
+
+export interface PanelCommandsApi {
+  list(): Promise<
+    Array<{ id: string; pluginId: string; label: string; icon: string; group?: string }>
+  >
+  run(id: string): Promise<void>
 }
 
 export interface PetPanelApi {
@@ -263,7 +276,8 @@ export interface PetPanelApi {
   storage: PanelStorageApi
   httpRequest(request: PanelHttpRequest | string): Promise<PanelHttpResponse>
   say(text: string): Promise<void>
-  sendToPlugin(action: string, payload?: unknown): void
+  sendToPlugin(action: string, payload?: unknown): Promise<unknown>
   plugins: PanelPluginsApi
   avatar: PanelAvatarApi
+  commands: PanelCommandsApi
 }

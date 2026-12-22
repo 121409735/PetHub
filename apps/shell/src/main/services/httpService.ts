@@ -5,6 +5,42 @@ const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'
 const DEFAULT_TIMEOUT_MS = 10_000
 const MIN_TIMEOUT_MS = 1_000
 const MAX_TIMEOUT_MS = 60_000
+const MAX_REDIRECTS = 5
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+
+function isRedirectStatus(status: number): boolean {
+  return status === 301 || status === 302 || status === 303 || status === 307 || status === 308
+}
+
+async function readBodyLimited(res: Response): Promise<{ text: string; truncated: boolean }> {
+  if (res.body === null) return { text: '', truncated: false }
+  const reader = res.body.getReader()
+  const chunks: Buffer[] = []
+  let total = 0
+  let truncated = false
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    if (value === undefined) continue
+    const remaining = MAX_RESPONSE_BYTES - total
+    if (value.byteLength > remaining) {
+      if (remaining > 0) {
+        chunks.push(Buffer.from(value.subarray(0, remaining)))
+      }
+      truncated = true
+      try {
+        await reader.cancel()
+      } catch {
+        // 取消流失败不影响已读内容
+      }
+      break
+    }
+    chunks.push(Buffer.from(value))
+    total += value.byteLength
+  }
+  const text = Buffer.concat(chunks).toString('utf8')
+  return { text, truncated }
+}
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -168,39 +204,72 @@ export function createHttpService(options: HttpServiceOptions): HttpService {
         }
       }
 
-      const target = req.url.toString()
+      const signal = AbortSignal.timeout(timeoutMs)
+      let currentUrl = req.url
+      let method = req.method
+      let body = req.body
       let res: Response
+      let hops = 0
+      for (;;) {
+        try {
+          res = await options.fetchImpl(currentUrl.toString(), {
+            method,
+            headers: req.headers,
+            body,
+            signal,
+            redirect: 'manual',
+          })
+        } catch (err) {
+          if (isAbortError(err)) {
+            throw new Error(`请求超时（${timeoutMs}ms）：${origin}`, { cause: err })
+          }
+          throw new Error(`请求失败（${origin}）：${describeNetworkError(err)}`, { cause: err })
+        }
+        if (!isRedirectStatus(res.status)) break
+        const location = res.headers.get('location')
+        if (location === null || location.trim() === '') break
+        if (hops >= MAX_REDIRECTS) {
+          throw new Error(`重定向次数过多（超过 ${MAX_REDIRECTS} 次）：${origin}`)
+        }
+        hops += 1
+        let nextUrl: URL
+        try {
+          nextUrl = new URL(location, currentUrl)
+        } catch {
+          throw new Error(`无效的重定向地址：${location}`)
+        }
+        if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') {
+          throw new Error(`请求被重定向到不支持的协议：${nextUrl.protocol}`)
+        }
+        ensureAllowed(pluginId, permissions, nextUrl)
+        try {
+          await res.body?.cancel()
+        } catch {
+          // 丢弃重定向响应体失败不影响后续请求
+        }
+        if (
+          res.status === 303 ||
+          ((res.status === 301 || res.status === 302) && method === 'POST')
+        ) {
+          method = 'GET'
+          body = undefined
+        }
+        currentUrl = nextUrl
+      }
+
       let text: string
+      let truncated: boolean
       try {
-        res = await options.fetchImpl(target, {
-          method: req.method,
-          headers: req.headers,
-          body: req.body,
-          signal: AbortSignal.timeout(timeoutMs),
-          redirect: 'follow',
-        })
-        text = await res.text()
+        const read = await readBodyLimited(res)
+        text = read.text
+        truncated = read.truncated
       } catch (err) {
         if (isAbortError(err)) {
           throw new Error(`请求超时（${timeoutMs}ms）：${origin}`, { cause: err })
         }
-        throw new Error(`请求失败（${origin}）：${describeNetworkError(err)}`, { cause: err })
+        throw new Error(`读取响应失败（${origin}）：${describeNetworkError(err)}`, { cause: err })
       }
-
-      if (res.url !== '' && res.url !== target) {
-        let finalUrl: URL | null
-        try {
-          finalUrl = new URL(res.url)
-        } catch {
-          finalUrl = null
-        }
-        if (finalUrl !== null) {
-          if (finalUrl.protocol !== 'http:' && finalUrl.protocol !== 'https:') {
-            throw new Error(`请求被重定向到不支持的协议：${finalUrl.protocol}`)
-          }
-          ensureAllowed(pluginId, permissions, finalUrl)
-        }
-      }
+      if (truncated) text += '\n…（响应体超过 2MB，已截断）'
 
       const headers: Record<string, string> = {}
       res.headers.forEach((value, key) => {
@@ -212,7 +281,8 @@ export function createHttpService(options: HttpServiceOptions): HttpService {
         statusText: res.statusText,
         headers,
         body: text,
-        url: res.url !== '' ? res.url : target,
+        url: currentUrl.toString(),
+        ...(truncated ? { truncated: true } : {}),
       }
     },
   }

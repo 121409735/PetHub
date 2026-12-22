@@ -1,19 +1,6 @@
+import type { AvatarMountContext, AvatarProvider } from '@pet/plugin-sdk'
 import { createLive2DAdapter, type Live2DRuntime } from './adapter'
-import { resolveModelUrl, type MotionActions } from './motion'
-
-interface AvatarManifestLike {
-  renderer: string
-  resources: Record<string, string>
-  actions: MotionActions
-}
-
-interface MountContextLike {
-  canvas: HTMLCanvasElement
-  size: { width: number; height: number }
-  dpr: number
-  manifest: AvatarManifestLike
-  baseUrl: string | null
-}
+import { resolveModelUrl } from './motion'
 
 interface Live2DGlobal {
   __PET_LIVE2D_RUNTIME__?: Live2DRuntime
@@ -26,9 +13,9 @@ export function getLive2DRuntime(): Live2DRuntime | null {
     : null
 }
 
-export default {
+const live2dProvider: AvatarProvider = {
   renderer: 'live2d',
-  async mount(ctx: MountContextLike) {
+  async mount(ctx: AvatarMountContext) {
     const modelUrl = resolveModelUrl(ctx.manifest.resources, ctx.baseUrl)
     const runtime = getLive2DRuntime()
     if (runtime === null) {
@@ -37,7 +24,7 @@ export default {
       )
     }
     const model = await runtime.create({
-      canvas: ctx.canvas,
+      canvas: ctx.canvas as unknown as HTMLCanvasElement,
       modelUrl,
       width: ctx.size.width,
       height: ctx.size.height,
@@ -46,3 +33,5 @@ export default {
     return createLive2DAdapter(model, ctx.manifest.actions)
   },
 }
+
+export default live2dProvider

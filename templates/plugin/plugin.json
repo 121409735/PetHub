@@ -3,5 +3,6 @@
   "name": "__PLUGIN_NAME__",
   "version": "0.1.0",
   "icon": "__PLUGIN_ICON__",
-  "permissions": []
+  "permissions": [],
+  "sdk": "^0.2"
 }

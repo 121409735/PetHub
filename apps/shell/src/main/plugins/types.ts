@@ -5,5 +5,6 @@ export interface PluginError {
   stage: PluginErrorStage
   message: string
   file?: string
+  stack?: string
   missingFields?: string[]
 }

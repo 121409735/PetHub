@@ -1,3 +1,4 @@
+import type { AvatarAction, AvatarAdapterV0 } from '@pet/plugin-sdk'
 import { resolveMotion, type MotionActions } from './motion'
 
 export interface Live2DMotionOptions {
@@ -25,21 +26,21 @@ export interface Live2DRuntime {
   create(options: Live2DRuntimeCreateOptions): Promise<Live2DModelHandle>
 }
 
-export interface Live2DAdapter {
-  setAction(action: string, opts?: { dropBounce?: boolean }): void
-  tick(dtMs: number): { finished?: boolean }
+export interface Live2DAdapter extends AvatarAdapterV0 {
   hitTest(x: number, y: number): boolean
   resize(size: { width: number; height: number }, dpr: number): void
-  dispose(): void
   currentMotion(): { group: string; loop: boolean } | null
 }
 
-export function createLive2DAdapter(model: Live2DModelHandle, actions: MotionActions): Live2DAdapter {
+export function createLive2DAdapter(
+  model: Live2DModelHandle,
+  actions: MotionActions,
+): Live2DAdapter {
   let current: { group: string; loop: boolean } | null = null
   let disposed = false
 
   return {
-    setAction(action, opts) {
+    setAction(action: AvatarAction, opts) {
       if (disposed) return
       const decision = resolveMotion(action, actions, current?.group ?? null)
       if (decision.type !== 'switch') return

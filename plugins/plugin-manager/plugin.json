@@ -3,6 +3,6 @@
   "name": "插件管理器",
   "version": "0.1.0",
   "icon": "plug",
-  "permissions": [],
+  "permissions": ["management"],
   "protected": true
 }

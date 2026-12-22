@@ -10,6 +10,7 @@ import {
 import type {
   ClipboardEntry,
   PanelAvatarApi,
+  PanelCommandsApi,
   PanelHttpRequest,
   PanelHttpResponse,
   PanelPluginsApi,
@@ -24,7 +25,7 @@ interface PanelComponentProps {
   close(): void
   toast(message: string): void
   say(message: string): void
-  send(action: string, payload?: unknown): void
+  send(action: string, payload?: unknown): Promise<unknown>
   clipboard: {
     writeText(text: string): Promise<void>
     readText(): Promise<string>
@@ -39,6 +40,7 @@ interface PanelComponentProps {
   }
   plugins: PanelPluginsApi
   avatar: PanelAvatarApi
+  commands: PanelCommandsApi
 }
 
 interface LoadedPanel {
@@ -264,6 +266,7 @@ export function PanelApp() {
                 http={{ request: (request) => window.petPanel.httpRequest(request) }}
                 plugins={window.petPanel.plugins}
                 avatar={window.petPanel.avatar}
+                commands={window.petPanel.commands}
               />
             </PanelErrorBoundary>
           ) : (

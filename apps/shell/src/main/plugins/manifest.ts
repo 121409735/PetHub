@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SDK_VERSION } from '@pet/plugin-sdk'
 import type { PluginError } from './types'
 
 const REQUIRED_FIELDS = ['id', 'name', 'version', 'icon', 'permissions'] as const
@@ -12,7 +13,13 @@ const manifestSchema = z.object({
   permissions: z.array(z.string()),
   protected: z.boolean().optional(),
   renderer: z.string().min(1).optional(),
-  avatar: z.string().regex(/^[A-Za-z0-9._-]+$/, 'avatar 入口只能是文件名').optional(),
+  avatar: z
+    .string()
+    .regex(/^[A-Za-z0-9._-]+$/, 'avatar 入口只能是文件名')
+    .optional(),
+  sdk: z.string().min(1).optional(),
+  provides: z.array(z.string().min(1)).optional(),
+  consumes: z.array(z.string().min(1)).optional(),
 })
 
 export interface PluginManifest {
@@ -24,6 +31,18 @@ export interface PluginManifest {
   protected?: boolean
   renderer?: string
   avatar?: string
+  sdk?: string
+  provides?: string[]
+  consumes?: string[]
+}
+
+/** 清单 `sdk` 字段只支持 `^0.2` / `0.2` / `0.2.x` / `0.2.0` 这类主次版本约束。 */
+export function isSdkCompatible(range: string): boolean {
+  const match = /^\^?(\d+)\.(\d+)(?:\.(?:x|\d+))?$/.exec(range.trim())
+  if (match === null) return false
+  const current = /^(\d+)\.(\d+)\./.exec(SDK_VERSION)
+  if (current === null) return false
+  return match[1] === current[1] && match[2] === current[2]
 }
 
 export type ManifestResult =

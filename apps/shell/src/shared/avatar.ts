@@ -1,4 +1,8 @@
-export const AVATAR_ACTIONS = [
+import type { AvatarAction, AvatarAnchor, AvatarManifest, AvatarSize } from '@pet/plugin-sdk'
+
+export type { AvatarAction, AvatarAnchor, AvatarManifest, AvatarSize }
+
+export const AVATAR_ACTIONS: readonly AvatarAction[] = [
   'idle',
   'sleepy',
   'stretch',
@@ -10,9 +14,7 @@ export const AVATAR_ACTIONS = [
   'work',
   'lie',
   'walk',
-] as const
-
-export type AvatarAction = (typeof AVATAR_ACTIONS)[number]
+]
 
 export const AVATAR_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
 export const AVATAR_SIZE_MIN = 64
@@ -20,30 +22,6 @@ export const AVATAR_SIZE_MAX = 512
 export const AVATAR_SIZE_FALLBACK = 128
 export const BUILTIN_AVATAR_ID = 'builtin-atlas'
 export const BUILTIN_RENDERER = 'atlas'
-
-export interface AvatarSize {
-  width: number
-  height: number
-}
-
-export interface AvatarAnchor {
-  x: number
-  y: number
-}
-
-export interface AvatarManifest {
-  schemaVersion: 1
-  id: string
-  name: string
-  version: string
-  renderer: string
-  size: AvatarSize
-  anchor: AvatarAnchor
-  preview?: string
-  resources: Record<string, string>
-  actions: Partial<Record<AvatarAction, string>>
-  hitMask?: string
-}
 
 export type AvatarManifestParseResult =
   { ok: true; manifest: AvatarManifest } | { ok: false; error: string }

@@ -134,6 +134,7 @@ describe('createPluginManager（热重载与启停）', () => {
         enabled: false,
         status: 'disabled',
         commandCount: 0,
+        permissions: [],
       },
     ])
 

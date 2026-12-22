@@ -5,17 +5,22 @@ import type {
   AvatarInfo,
   ClipboardApi,
   ClipboardEntry,
+  CommandsApi,
   HttpRequestOptions,
   HttpResponse,
+  LogLevel,
+  PanelMessageHandler,
   PetApi,
   PetEvent,
   PetEventPayload,
   PluginDefinition,
   PluginsApi,
 } from '@pet/plugin-sdk'
+import { SDK_VERSION } from '@pet/plugin-sdk'
 import { AVATAR_ACTIONS, type AvatarAction } from '../../shared/avatar'
+import type { PluginBus } from './bus'
 import { compilePlugin } from './compile'
-import { parseManifest } from './manifest'
+import { isSdkCompatible, parseManifest } from './manifest'
 import {
   PluginRegistry,
   type PendingCommand,
@@ -25,6 +30,11 @@ import {
   type NormalizedPanelRequest,
 } from './registry'
 import type { PluginError } from './types'
+import { withTimeout } from './timeout'
+
+const SETUP_TIMEOUT_MS = 5000
+const SAY_MAX_LENGTH = 120
+const COMMAND_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
 
 export type { NormalizedPanelRequest, PluginHandlers } from './registry'
 
@@ -46,6 +56,7 @@ export interface PluginServices {
     register(pluginId: string, accelerator: string, handler: () => void): () => void
   }
   plugins: PluginsApi
+  commands?: CommandsApi
   avatar: {
     list(): Promise<AvatarInfo[]>
     active(): Promise<AvatarInfo | null>
@@ -65,8 +76,13 @@ export interface LoadOptions {
   uiEntry: string
   resolveFrom?: string
   disabled?: readonly string[]
+  /** 只加载这些目录名（按插件目录名），用于单插件增量重载 */
+  only?: readonly string[]
+  setupTimeoutMs?: number
+  bus?: PluginBus
   log?: (line: string) => void
   onError?: (error: PluginError) => void
+  onListenerError?: (pluginId: string, message: string) => void
   handlers?: PluginHandlers
   services?: PluginServices
 }
@@ -100,12 +116,40 @@ function unavailableServices(): PluginServices {
       errors: unavailable('plugins'),
       logs: unavailable('plugins'),
     },
+    commands: {
+      list: unavailable('commands'),
+      run: unavailable('commands'),
+    },
     avatar: {
       list: () => Promise.resolve([]),
       active: () => Promise.resolve(null),
       activate: unavailable('avatar'),
     },
   }
+}
+
+function unavailableBus(): PluginBus {
+  const unavailable = (): never => {
+    throw new Error('宿主未提供 bus 服务')
+  }
+  return {
+    provide: unavailable,
+    invoke: () => Promise.reject(new Error('宿主未提供 bus 服务')),
+    emit: unavailable,
+    on: unavailable,
+    disposePlugin: () => {},
+    clear: () => {},
+    has: () => false,
+    providers: () => [],
+  }
+}
+
+function errStack(err: unknown): string | undefined {
+  return err instanceof Error && typeof err.stack === 'string' ? err.stack : undefined
+}
+
+function clampSay(message: string): string {
+  return message.length > SAY_MAX_LENGTH ? `${message.slice(0, SAY_MAX_LENGTH - 1)}…` : message
 }
 
 function errMessage(err: unknown): string {
@@ -194,29 +238,52 @@ function requireMessage(message: unknown, api: string): string {
 interface PluginContext {
   pluginId: string
   pending: PendingCommand[]
+  commandIds: Set<string>
   handlers: PluginHandlers
   services: PluginServices
+  bus: PluginBus
   listeners: Map<string, Set<(payload: PetEventPayload) => void>>
   avatarListeners: Set<(active: AvatarInfo | null) => void>
   clipboardListeners: Set<(entry: ClipboardEntry) => void>
-  panelMessageListeners: Set<(action: string, payload: unknown) => void>
+  panelMessageListeners: Set<PanelMessageHandler>
   cleanups: Array<() => void>
+  aborted: boolean
 }
 
 function createPetApi(context: PluginContext, permissions: readonly string[]): PetApi {
   const {
     pluginId,
     pending,
+    commandIds,
     handlers,
     services,
+    bus,
     listeners,
     avatarListeners,
     clipboardListeners,
     panelMessageListeners,
     cleanups,
   } = context
+
+  const assertActive = (): void => {
+    if (context.aborted) throw new Error('插件已卸载，无法继续调用宿主 API')
+  }
+
+  const requireManagement = (): PluginsApi => {
+    if (!permissions.includes('management')) {
+      throw new Error(`插件「${pluginId}」未声明 "management" 权限，无法管理插件`)
+    }
+    return services.plugins
+  }
+
+  const requireCommands = (): CommandsApi => {
+    if (services.commands === undefined) throw new Error('宿主未提供 commands 服务')
+    return services.commands
+  }
+
   return {
     command(label, options) {
+      assertActive()
       if (typeof label !== 'string' || label.trim() === '') {
         throw new Error('pet.command 需要非空 label')
       }
@@ -225,20 +292,65 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
       }
       const icon =
         typeof options.icon === 'string' && options.icon !== '' ? options.icon : undefined
-      pending.push({ label: label.trim(), icon, run: options.run })
+      let id: string | undefined
+      if (options.id !== undefined) {
+        if (typeof options.id !== 'string' || !COMMAND_ID_PATTERN.test(options.id)) {
+          throw new Error('pet.command 的 id 只能使用小写字母、数字和连字符')
+        }
+        if (commandIds.has(options.id)) {
+          throw new Error(`pet.command 的 id「${options.id}」重复`)
+        }
+        commandIds.add(options.id)
+        id = options.id
+      }
+      const group =
+        typeof options.group === 'string' && options.group.trim() !== ''
+          ? options.group.trim()
+          : undefined
+      const order =
+        typeof options.order === 'number' && Number.isFinite(options.order)
+          ? options.order
+          : undefined
+      pending.push({
+        ...(id !== undefined ? { id } : {}),
+        label: label.trim(),
+        icon,
+        ...(group !== undefined ? { group } : {}),
+        ...(order !== undefined ? { order } : {}),
+        run: options.run,
+      })
+    },
+    commands: {
+      list() {
+        return requireCommands().list()
+      },
+      run(id) {
+        return requireCommands().run(id)
+      },
     },
     ui: {
       panel(request) {
+        assertActive()
         handlers.openPanel(pluginId, normalizePanelRequest(pluginId, request))
       },
       toast(message) {
+        assertActive()
         handlers.toast(pluginId, requireMessage(message, 'pet.ui.toast'))
       },
     },
     say(message) {
-      handlers.say(pluginId, requireMessage(message, 'pet.say'))
+      assertActive()
+      handlers.say(pluginId, clampSay(requireMessage(message, 'pet.say')))
+    },
+    log(level, message) {
+      const allowed: readonly string[] = ['info', 'warn', 'error']
+      if (!allowed.includes(level)) throw new Error('pet.log 的 level 只能是 info/warn/error')
+      const text = requireMessage(message, 'pet.log')
+      if (handlers.log !== undefined) handlers.log(pluginId, level as LogLevel, text)
+      else console.log(`[plugin:${pluginId}] [${level}] ${text}`)
     },
     emote(action) {
+      assertActive()
       if (action !== null) {
         if (typeof action !== 'string' || !(AVATAR_ACTIONS as readonly string[]).includes(action)) {
           throw new Error(`pet.emote 不支持的姿态「${String(action)}」`)
@@ -247,6 +359,7 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
       handlers.emote(pluginId, action as AvatarAction | null)
     },
     notify(title, body) {
+      assertActive()
       const cleanTitle = requireMessage(title, 'pet.notify')
       if (body !== undefined && typeof body !== 'string') {
         throw new Error('pet.notify 的 body 必须是字符串')
@@ -255,6 +368,7 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
       handlers.notify(pluginId, cleanTitle, cleanBody === '' ? undefined : cleanBody)
     },
     onPanelMessage(handler) {
+      assertActive()
       if (typeof handler !== 'function') {
         throw new Error('pet.onPanelMessage 需要回调函数')
       }
@@ -264,6 +378,7 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
       }
     },
     on(event: PetEvent, handler) {
+      assertActive()
       if (event !== 'panelOpen' && event !== 'panelClose') {
         throw new Error(`pet.on 不支持事件「${String(event)}」（支持 panelOpen/panelClose）`)
       }
@@ -323,6 +438,7 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
       },
     },
     hotkey(accelerator, handler) {
+      assertActive()
       try {
         const dispose = services.hotkey.register(pluginId, accelerator, handler)
         cleanups.push(dispose)
@@ -333,7 +449,44 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
         throw new Error(message, { cause: err })
       }
     },
-    plugins: services.plugins,
+    plugins: {
+      list() {
+        return requireManagement().list()
+      },
+      setEnabled(id, enabled) {
+        return requireManagement().setEnabled(id, enabled)
+      },
+      reveal(id) {
+        return requireManagement().reveal(id)
+      },
+      errors() {
+        return requireManagement().errors()
+      },
+      logs() {
+        return requireManagement().logs()
+      },
+    },
+    bus: {
+      provide(name, handler) {
+        assertActive()
+        const dispose = bus.provide(pluginId, name, handler)
+        cleanups.push(dispose)
+        return dispose
+      },
+      invoke(name, payload, options) {
+        return bus.invoke(pluginId, name, payload, options)
+      },
+      emit(topic, payload) {
+        assertActive()
+        bus.emit(pluginId, topic, payload)
+      },
+      on(topic, listener) {
+        assertActive()
+        const dispose = bus.on(pluginId, topic, listener)
+        cleanups.push(dispose)
+        return dispose
+      },
+    },
     avatar: {
       list() {
         return services.avatar.list()
@@ -342,6 +495,7 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
         return services.avatar.active()
       },
       async activate(id) {
+        assertActive()
         if (typeof id !== 'string' || id.trim() === '') {
           throw new Error('pet.avatar.activate 需要形象 id')
         }
@@ -390,13 +544,17 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
     reportError: (pluginId, message) => log(`[plugins] ${pluginId} 错误：${message}`),
   }
   const services: PluginServices = options.services ?? unavailableServices()
+  const bus = options.bus ?? unavailableBus()
   const disabled = new Set(options.disabled ?? [])
+  const only = options.only === undefined ? null : new Set(options.only)
+  const setupTimeoutMs = options.setupTimeoutMs ?? SETUP_TIMEOUT_MS
   const resolveFrom = options.resolveFrom ?? join(process.cwd(), 'package.json')
-  const registry = new PluginRegistry()
+  const registry = new PluginRegistry(options.onListenerError)
 
   const dirs: Array<{ dir: string; dirName: string; builtin: boolean }> = []
   for (const root of normalizeRoots(options.roots)) {
     for (const name of await listPluginDirs(root.dir)) {
+      if (only !== null && !only.has(name)) continue
       dirs.push({ dir: join(root.dir, name), dirName: name, builtin: root.builtin })
     }
   }
@@ -449,13 +607,25 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
       continue
     }
     const manifest = parsed.manifest
+    if (manifest.sdk !== undefined && !isSdkCompatible(manifest.sdk)) {
+      fail(
+        {
+          pluginId: manifest.id,
+          stage: 'manifest',
+          message: `插件声明 sdk「${manifest.sdk}」与当前 SDK ${SDK_VERSION} 不兼容（支持 ^${SDK_VERSION.split('.').slice(0, 2).join('.')}）`,
+          file: manifestPath,
+        },
+        fallbackMeta(manifest.id),
+      )
+      continue
+    }
     const meta: PluginMeta = {
       id: manifest.id,
       name: manifest.name,
       version: manifest.version,
       icon: manifest.icon,
       builtin,
-      protected: manifest.protected === true,
+      protected: builtin && manifest.protected === true,
       dir,
       permissions: [...manifest.permissions],
       ...(manifest.renderer !== undefined ? { renderer: manifest.renderer } : {}),
@@ -505,6 +675,7 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
           stage: 'load',
           message: errMessage(err),
           file: compiled.outfile,
+          ...(errStack(err) !== undefined ? { stack: errStack(err) } : {}),
         },
         meta,
       )
@@ -512,29 +683,35 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
     }
 
     const pending: PendingCommand[] = []
+    const commandIds = new Set<string>()
     const listeners = new Map<string, Set<(payload: PetEventPayload) => void>>()
     const avatarListeners = new Set<(active: AvatarInfo | null) => void>()
     const clipboardListeners = new Set<(entry: ClipboardEntry) => void>()
-    const panelMessageListeners = new Set<(action: string, payload: unknown) => void>()
+    const panelMessageListeners = new Set<PanelMessageHandler>()
     const cleanups: Array<() => void> = []
+    const context: PluginContext = {
+      pluginId: manifest.id,
+      pending,
+      commandIds,
+      handlers,
+      services,
+      bus,
+      listeners,
+      avatarListeners,
+      clipboardListeners,
+      panelMessageListeners,
+      cleanups,
+      aborted: false,
+    }
     try {
-      await definition.setup(
-        createPetApi(
-          {
-            pluginId: manifest.id,
-            pending,
-            handlers,
-            services,
-            listeners,
-            avatarListeners,
-            clipboardListeners,
-            panelMessageListeners,
-            cleanups,
-          },
-          manifest.permissions,
-        ),
+      const api = createPetApi(context, manifest.permissions)
+      await withTimeout(
+        Promise.resolve().then(() => definition.setup(api)),
+        setupTimeoutMs,
+        `setup 超时（${setupTimeoutMs}ms）`,
       )
     } catch (err) {
+      context.aborted = true
       for (const cleanup of cleanups) {
         try {
           cleanup()
@@ -546,8 +723,9 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
         {
           pluginId: manifest.id,
           stage: 'runtime',
-          message: `setup 抛出异常：${errMessage(err)}`,
+          message: `setup 失败：${errMessage(err)}`,
           file: compiled.outfile,
+          ...(errStack(err) !== undefined ? { stack: errStack(err) } : {}),
         },
         meta,
       )
@@ -564,6 +742,14 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
     }
     registry.addPlugin(meta, pending, runtime)
     log(`[plugins] 已加载 ${manifest.id}（${pending.length} 条命令）`)
+    for (const capability of manifest.consumes ?? []) {
+      if (bus.has(capability)) continue
+      const message = `缺少依赖能力：${capability}`
+      const error: PluginError = { pluginId: manifest.id, stage: 'runtime', message }
+      log(`[plugins] ${manifest.id} ${message}`)
+      registry.recordError(error)
+      options.onError?.(error)
+    }
   }
 
   return registry

@@ -93,7 +93,10 @@ export function normalizeRequestUrl(raw: unknown): URL {
   return url
 }
 
+export const NETWORK_ANY_PERMISSION = 'network.any'
+
 export function isHostAllowed(url: URL, permissions: readonly string[]): boolean {
+  if (permissions.includes(NETWORK_ANY_PERMISSION)) return true
   const scheme = url.protocol === 'https:' ? 'https' : url.protocol === 'http:' ? 'http' : null
   if (scheme === null) return false
   const hostname = url.hostname.toLowerCase()

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -47,6 +47,8 @@ describe('createPluginStorage', () => {
     logs = []
     expect(await storage.get('broken', 'any')).toBeUndefined()
     expect(logs.some((line) => line.includes('broken') && line.includes('损坏'))).toBe(true)
+    const files = await readdir(baseDir)
+    expect(files.some((name) => name.startsWith('broken.json.corrupt-'))).toBe(true)
 
     await storage.set('broken', 'fresh', true)
     expect(await storage.get('broken', 'fresh')).toBe(true)
@@ -72,6 +74,12 @@ describe('createPluginStorage', () => {
     await expect(storage.set('alpha', 'circular', circular)).rejects.toThrow('可 JSON 序列化')
     await expect(storage.set('alpha', 'undef', undefined)).rejects.toThrow('可 JSON 序列化')
     await expect(storage.set('alpha', 'fn', () => 1)).rejects.toThrow('可 JSON 序列化')
+  })
+
+  it('超过 1MB 上限时拒绝写入', async () => {
+    await expect(storage.set('quota', 'huge', 'x'.repeat(1024 * 1024 + 1))).rejects.toThrow(
+      '超过上限',
+    )
   })
 
   it('并发写入按序落盘，value 在调用时快照', async () => {

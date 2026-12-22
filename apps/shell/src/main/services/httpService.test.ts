@@ -158,7 +158,7 @@ describe('createHttpService 请求与响应', () => {
     expect(capturedInit?.method).toBe('POST')
     expect(capturedInit?.headers).toEqual({ 'content-type': 'application/json' })
     expect(capturedInit?.body).toBe('{"a":1}')
-    expect(capturedInit?.redirect).toBe('follow')
+    expect(capturedInit?.redirect).toBe('manual')
     expect(res).toEqual({
       ok: true,
       status: 201,
@@ -231,13 +231,19 @@ describe('createHttpService 请求与响应', () => {
     ).rejects.toThrow('请求超时（60000ms）')
   })
 
-  it('重定向到未授权域名时报错', async () => {
+  it('重定向逐跳校验，跳到未授权域名时拒绝且不发起第二跳', async () => {
+    const calls: string[] = []
     let confirms = 0
     const service = serviceWith(
-      async () => {
-        const res = okResponse('moved')
-        Object.defineProperty(res, 'url', { value: 'https://evil.test/landing' })
-        return res
+      async (url) => {
+        calls.push(url)
+        if (url === 'https://api.example.com/redirect') {
+          return new Response(null, {
+            status: 302,
+            headers: { location: 'https://evil.test/landing' },
+          })
+        }
+        return okResponse('moved')
       },
       async () => {
         confirms += 1
@@ -247,6 +253,57 @@ describe('createHttpService 请求与响应', () => {
     await expect(
       service.request('demo', ['https://api.example.com'], 'https://api.example.com/redirect'),
     ).rejects.toThrow('域名未授权：https://evil.test')
+    expect(calls).toEqual(['https://api.example.com/redirect'])
     expect(confirms).toBe(0)
+  })
+
+  it('响应体超过 2MB 时截断并标记 truncated', async () => {
+    const big = 'x'.repeat(2 * 1024 * 1024 + 128)
+    const service = serviceWith(async () => okResponse(big))
+    const res = await service.request(
+      'demo',
+      ['https://api.example.com'],
+      'https://api.example.com/big',
+    )
+    expect(res.truncated).toBe(true)
+    expect(res.body.endsWith('（响应体超过 2MB，已截断）')).toBe(true)
+    expect(res.body.length).toBeLessThan(big.length)
+  })
+
+  it('network.any 能力直接放行任意域名，不触发确认', async () => {
+    let confirms = 0
+    const service = serviceWith(
+      async () => okResponse(),
+      async () => {
+        confirms += 1
+        return false
+      },
+    )
+    await expect(
+      service.request('tool', ['network.any'], 'https://any.test/path'),
+    ).resolves.toMatchObject({ status: 200 })
+    expect(confirms).toBe(0)
+  })
+
+  it('重定向到已声明域名时逐跳跟随，并返回最终地址', async () => {
+    const calls: string[] = []
+    const service = serviceWith(async (url) => {
+      calls.push(url)
+      if (url === 'https://api.example.com/old') {
+        return new Response(null, {
+          status: 301,
+          headers: { location: 'https://api.example.com/new' },
+        })
+      }
+      return okResponse('moved')
+    })
+    const res = await service.request(
+      'demo',
+      ['https://api.example.com'],
+      'https://api.example.com/old',
+    )
+    expect(calls).toEqual(['https://api.example.com/old', 'https://api.example.com/new'])
+    expect(res.url).toBe('https://api.example.com/new')
+    expect(res.body).toBe('moved')
   })
 })

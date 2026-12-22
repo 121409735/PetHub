@@ -75,17 +75,34 @@ import {
   type Size,
 } from '../shared/ipc'
 
-mkdirSync(APP_DATA_DIR, { recursive: true })
-app.setPath('userData', APP_DATA_DIR)
+function ensureDataDir(): string {
+  const preferred = APP_DATA_DIR
+  try {
+    mkdirSync(preferred, { recursive: true })
+    return preferred
+  } catch (err) {
+    const fallback = join(app.getPath('appData'), 'PetHub')
+    mkdirSync(fallback, { recursive: true })
+    console.error(
+      `[app] 数据目录不可用（${preferred}：${err instanceof Error ? err.message : String(err)}），回退到 ${fallback}`,
+    )
+    return fallback
+  }
+}
 
-const SETTINGS_PATH = join(APP_DATA_DIR, 'settings.json')
-const PLUGIN_BUILD_DIR = join(APP_DATA_DIR, 'plugin-build')
-const PLUGIN_STORAGE_DIR = join(APP_DATA_DIR, 'plugin-storage')
-const PLUGIN_STATE_PATH = join(APP_DATA_DIR, 'plugin-state.json')
-const AVATAR_DIR = join(APP_DATA_DIR, 'avatars')
-const AVATAR_STATE_PATH = join(APP_DATA_DIR, 'avatar-state.json')
-const CLIPBOARD_HISTORY_PATH = join(APP_DATA_DIR, 'clipboard-history.json')
-const PANEL_SIZES_PATH = join(APP_DATA_DIR, 'panel-sizes.json')
+const DATA_DIR = ensureDataDir()
+app.setPath('userData', DATA_DIR)
+
+const SETTINGS_PATH = join(DATA_DIR, 'settings.json')
+const PLUGIN_BUILD_DIR = join(DATA_DIR, 'plugin-build')
+const PLUGIN_STORAGE_DIR = join(DATA_DIR, 'plugin-storage')
+const PLUGIN_STATE_PATH = join(DATA_DIR, 'plugin-state.json')
+const PLUGIN_LOG_PATH = join(DATA_DIR, 'logs', 'plugin.log')
+const AVATAR_DIR = join(DATA_DIR, 'avatars')
+const AVATAR_STATE_PATH = join(DATA_DIR, 'avatar-state.json')
+const CLIPBOARD_HISTORY_PATH = join(DATA_DIR, 'clipboard-history.json')
+const PANEL_SIZES_PATH = join(DATA_DIR, 'panel-sizes.json')
+const SAY_MAX_LENGTH = 120
 const CLIPBOARD_POLL_MS = 500
 const DRAG_POLL_MS = 16
 const MENU_ACTIONS = ['about', 'hide', 'quit'] as const
@@ -138,6 +155,19 @@ let hiddenToTray = false
 let isQuitting = false
 let pluginRegistry = new PluginRegistry()
 let pluginManager: PluginManager | null = null
+const hasSingleInstanceLock = app.requestSingleInstanceLock()
+if (!hasSingleInstanceLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    showPet()
+    if (pet !== null && !pet.win.isDestroyed()) {
+      pet.win.show()
+      pet.win.focus()
+    }
+  })
+}
+let lastRendererSignature = ''
 const cleanup = createCleanupRegistry()
 const avatarService = createAvatarService({
   avatarsDir: AVATAR_DIR,
@@ -176,7 +206,7 @@ function uiEntryPath(): string {
 function pluginRoots(): Array<{ dir: string; builtin: boolean }> {
   return [
     { dir: builtinPluginsRoot(), builtin: true },
-    { dir: join(APP_DATA_DIR, 'plugins'), builtin: false },
+    { dir: join(DATA_DIR, 'plugins'), builtin: false },
   ]
 }
 
@@ -590,12 +620,17 @@ function showPluginToast(pluginId: string, message: string): void {
   console.log(`[plugins] ${pluginId} toast: ${message}`)
 }
 
+function clampSayText(message: string): string {
+  return message.length > SAY_MAX_LENGTH ? `${message.slice(0, SAY_MAX_LENGTH - 1)}…` : message
+}
+
 function showPluginSay(pluginId: string, message: string): void {
+  const text = clampSayText(message)
   if (pet !== null && !pet.win.isDestroyed()) {
-    pet.win.webContents.send(IPC.say, message)
+    pet.win.webContents.send(IPC.say, text)
     return
   }
-  console.log(`[plugins] ${pluginId} say: ${message}`)
+  console.log(`[plugins] ${pluginId} say: ${text}`)
 }
 
 function setPluginEmote(pluginId: string, action: AvatarAction | null): void {
@@ -663,6 +698,16 @@ function createTray(): void {
     Menu.buildFromTemplate([
       { label: '唤回宠物', click: () => showPet() },
       { label: '收进托盘', click: () => hidePetToTray() },
+      { type: 'separator' },
+      {
+        label: '开机自启',
+        type: 'checkbox',
+        checked: app.getLoginItemSettings().openAtLogin,
+        click: (item) => {
+          app.setLoginItemSettings({ openAtLogin: item.checked })
+          console.log(`[app] 开机自启已${item.checked ? '开启' : '关闭'}`)
+        },
+      },
       { type: 'separator' },
       { label: '退出 PetHub', click: () => quitApp() },
     ]),
@@ -861,6 +906,27 @@ ipcMain.on(IPC.hideToTray, (event) => {
   hidePetToTray()
 })
 
+async function runPluginCommand(commandId: string): Promise<void> {
+  const command = pluginRegistry.findCommand(commandId)
+  if (command === undefined) throw new Error(`命令不存在：${commandId}`)
+  if (pluginManager !== null) {
+    await pluginManager.runCommand(commandId)
+    return
+  }
+  try {
+    await command.run()
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    pluginRegistry.recordError({
+      pluginId: command.pluginId,
+      stage: 'runtime',
+      message: `命令「${command.label}」执行失败：${message}`,
+    })
+    console.error(`[plugins] ${command.pluginId} 命令执行失败：${message}`)
+    throw err
+  }
+}
+
 ipcMain.handle(IPC.getCommands, (event) => {
   if (!currentPetWindow(event)) return []
   return pluginRegistry.menuCommands()
@@ -872,22 +938,11 @@ ipcMain.on(IPC.runCommand, (event, commandId: unknown) => {
   const command = pluginRegistry.findCommand(commandId)
   if (!command) return
   resetOverlay(petWindow)
-  Promise.resolve()
-    .then(() => command.run())
-    .catch((err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err)
-      const error = {
-        pluginId: command.pluginId,
-        stage: 'runtime' as const,
-        message: `命令「${command.label}」执行失败：${message}`,
-      }
-      if (pluginManager !== null) {
-        pluginManager.recordError(error)
-      } else {
-        pluginRegistry.recordError(error)
-      }
-      console.error(`[plugins] ${command.pluginId} 命令执行失败：${message}`)
-    })
+  void runPluginCommand(commandId).catch((err: unknown) => {
+    console.error(
+      `[plugins] ${command.pluginId} 命令执行失败：${err instanceof Error ? err.message : String(err)}`,
+    )
+  })
 })
 
 ipcMain.on(IPC.panelClose, (event) => {
@@ -995,22 +1050,35 @@ ipcMain.handle(IPC.panelSay, (event, text: unknown) => {
   showPluginSay(owned.state.pluginId, text.trim())
 })
 
-ipcMain.on(IPC.panelToPlugin, (event, action: unknown, payload: unknown) => {
+ipcMain.handle(IPC.panelToPlugin, async (event, action: unknown, payload: unknown) => {
   const owned = currentPanelWindow(event)
-  if (!owned) return
-  if (typeof action !== 'string' || action.trim() === '') return
-  pluginManager?.emitPanelMessage(owned.state.pluginId, action.trim(), payload)
+  if (!owned) throw new Error('面板已关闭')
+  if (typeof action !== 'string' || action.trim() === '') {
+    throw new Error('send 需要非空 action')
+  }
+  if (pluginManager === null) return undefined
+  return pluginManager.emitPanelMessage(owned.state.pluginId, action.trim(), payload)
 })
 
 ipcMain.handle(IPC.emoteGet, () => pluginEmote?.action ?? null)
 
+function requirePanelManagement(pluginId: string): void {
+  if (!pluginRegistry.hasPermission(pluginId, 'management')) {
+    throw new Error(`插件「${pluginId}」未声明 "management" 权限，无法管理插件`)
+  }
+}
+
 ipcMain.handle(IPC.panelPluginsList, (event) => {
-  if (!currentPanelWindow(event)) return []
+  const owned = currentPanelWindow(event)
+  if (!owned) return []
+  requirePanelManagement(owned.state.pluginId)
   return pluginManager === null ? [] : pluginManager.list()
 })
 
 ipcMain.handle(IPC.panelPluginsSetEnabled, async (event, id: unknown, enabled: unknown) => {
-  if (!currentPanelWindow(event)) return
+  const owned = currentPanelWindow(event)
+  if (!owned) return
+  requirePanelManagement(owned.state.pluginId)
   if (typeof id !== 'string' || typeof enabled !== 'boolean') {
     throw new Error('setEnabled 需要插件 id 与布尔开关')
   }
@@ -1018,19 +1086,37 @@ ipcMain.handle(IPC.panelPluginsSetEnabled, async (event, id: unknown, enabled: u
 })
 
 ipcMain.handle(IPC.panelPluginsReveal, async (event, id: unknown) => {
-  if (!currentPanelWindow(event)) return
+  const owned = currentPanelWindow(event)
+  if (!owned) return
+  requirePanelManagement(owned.state.pluginId)
   if (typeof id !== 'string') throw new Error('reveal 需要插件 id')
   if (pluginManager !== null) await pluginManager.reveal(id)
 })
 
 ipcMain.handle(IPC.panelPluginsErrors, (event) => {
-  if (!currentPanelWindow(event)) return []
+  const owned = currentPanelWindow(event)
+  if (!owned) return []
+  requirePanelManagement(owned.state.pluginId)
   return pluginManager === null ? [] : pluginManager.errors()
 })
 
 ipcMain.handle(IPC.panelPluginsLogs, (event) => {
-  if (!currentPanelWindow(event)) return []
+  const owned = currentPanelWindow(event)
+  if (!owned) return []
+  requirePanelManagement(owned.state.pluginId)
   return pluginManager === null ? [] : pluginManager.logs()
+})
+
+ipcMain.handle(IPC.panelCommandsList, (event) => {
+  if (!currentPanelWindow(event)) return []
+  return pluginManager === null ? pluginRegistry.commandInfos() : pluginManager.commandsList()
+})
+
+ipcMain.handle(IPC.panelCommandsRun, async (event, id: unknown) => {
+  const owned = currentPanelWindow(event)
+  if (!owned) throw new Error('没有可用的面板窗口')
+  if (typeof id !== 'string' || id.trim() === '') throw new Error('run 需要命令 id')
+  await runPluginCommand(id.trim())
 })
 
 ipcMain.handle(IPC.avatarGetState, () => avatarService.state())
@@ -1152,6 +1238,7 @@ function registerAvatarProtocol(): void {
 }
 
 void app.whenReady().then(async () => {
+  if (!hasSingleInstanceLock) return
   Menu.setApplicationMenu(null)
   panelSizes = loadPanelSizes(PANEL_SIZES_PATH)
   registerPanelProtocol()
@@ -1251,6 +1338,7 @@ void app.whenReady().then(async () => {
     uiEntry: uiEntryPath(),
     resolveFrom: join(app.getAppPath(), 'package.json'),
     statePath: PLUGIN_STATE_PATH,
+    logFile: PLUGIN_LOG_PATH,
     revealPlugin: async (dir) => {
       const result = await shell.openPath(dir)
       if (result !== '') console.error(`[plugins] 打开插件目录失败：${result}`)
@@ -1266,6 +1354,11 @@ void app.whenReady().then(async () => {
         if (pluginManager !== null) pluginManager.recordError(error)
         else pluginRegistry.recordError(error)
         console.error(`[plugins] ${pluginId}：${message}`)
+      },
+      log: (pluginId, level, message) => {
+        const line = `[plugin:${pluginId}] [${level}] ${message}`
+        if (pluginManager !== null) pluginManager.recordLog(line)
+        else console.log(line)
       },
     },
     services: {
@@ -1286,7 +1379,7 @@ void app.whenReady().then(async () => {
       },
     },
     log: (line) => console.log(line),
-    onChanged: (registry) => {
+    onChanged: (registry, changedPluginIds) => {
       pluginRegistry = registry
       if (pluginEmote !== null && !registry.hasPlugin(pluginEmote.pluginId)) clearPluginEmote()
       if (pet !== null && !pet.win.isDestroyed()) {
@@ -1295,11 +1388,22 @@ void app.whenReady().then(async () => {
       if (panelWindow !== null && !panelWindow.win.isDestroyed()) {
         if (!registry.hasPlugin(panelWindow.state.pluginId)) {
           closePluginPanel({ restorePet: true })
-        } else {
+        } else if (
+          changedPluginIds === undefined ||
+          changedPluginIds.includes(panelWindow.state.pluginId)
+        ) {
           panelWindow.win.webContents.send(IPC.panelReload)
         }
       }
-      avatarService.refresh()
+      const renderers = registry.avatarRenderers()
+      const signature = [...renderers]
+        .map(([renderer, entry]) => `${renderer}:${entry.pluginId}:${entry.hasBundle ? 1 : 0}`)
+        .sort()
+        .join('|')
+      if (signature !== lastRendererSignature) {
+        lastRendererSignature = signature
+        avatarService.refresh()
+      }
     },
   })
   await pluginManager.reload()
@@ -1311,12 +1415,18 @@ void app.whenReady().then(async () => {
   screen.on('display-added', reflowPetIntoWorkArea)
   screen.on('display-removed', reflowPetIntoWorkArea)
 
-  app.on('before-quit', () => {
+  let quitReady = false
+  app.on('before-quit', (event) => {
     isQuitting = true
+    if (quitReady) return
+    event.preventDefault()
     closePluginPanel({ restorePet: false })
     avatarService.dispose()
     cleanup.runAll()
-    void pluginManager?.dispose()
+    void (pluginManager?.dispose() ?? Promise.resolve()).finally(() => {
+      quitReady = true
+      app.quit()
+    })
   })
 
   app.on('activate', () => {

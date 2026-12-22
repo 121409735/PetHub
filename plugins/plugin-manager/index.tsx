@@ -113,6 +113,19 @@ function PluginManagerPanel({ toast, plugins: host }: PanelProps) {
                     {plugin.id}
                   </span>
                   <PixelText text={plugin.version} unit={1.5} />
+                  {plugin.permissions.length > 0 && (
+                    <span
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        color: 'var(--pet-accent-strong)',
+                      }}
+                      title={`permissions: ${plugin.permissions.join(', ')}`}
+                    >
+                      {plugin.permissions.join(' ')}
+                    </span>
+                  )}
                   <span
                     style={{
                       color: STATUS_COLOR[plugin.status],
@@ -144,11 +157,21 @@ function PluginManagerPanel({ toast, plugins: host }: PanelProps) {
         {errors.length === 0 ? (
           <div style={{ color: 'var(--pet-ink-soft)' }}>暂无错误，一切正常</div>
         ) : (
-          errors.slice(0, 5).map((error, index) => (
+          errors.slice(0, 10).map((error, index) => (
             <div key={`${error.pluginId}-${index}`} style={{ fontSize: 12 }}>
               <span style={{ color: 'var(--pet-danger)', fontWeight: 600 }}>{error.pluginId}</span>
               <span style={{ color: 'var(--pet-ink-soft)' }}>（{error.stage}）</span>
               <div>{error.message}</div>
+              {error.stack !== undefined && (
+                <details style={{ fontSize: 11, color: 'var(--pet-ink-soft)' }}>
+                  <summary style={{ cursor: 'pointer' }}>堆栈</summary>
+                  <pre
+                    style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}
+                  >
+                    {error.stack}
+                  </pre>
+                </details>
+              )}
             </div>
           ))
         )}

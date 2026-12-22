@@ -9,16 +9,16 @@ describe('layoutBubble', () => {
     const pet = { x: 1856, y: 976, width: 64, height: 64 }
     const res = layoutBubble(pet, BUBBLE_SIZE, workArea)
     expect(res.overlayOffset).toEqual({ x: 0, y: 0 })
-    expect(res.petOffset).toEqual({ x: 96, y: 48 })
-    expect(res.windowRect).toEqual({ x: 1760, y: 928, width: 160, height: 112 })
+    expect(res.petOffset).toEqual({ x: 136, y: 60 })
+    expect(res.windowRect).toEqual({ x: 1720, y: 916, width: 200, height: 124 })
   })
 
   it('靠近屏幕顶部时翻转到宠物下方', () => {
     const pet = { x: 600, y: 10, width: 64, height: 64 }
     const res = layoutBubble(pet, BUBBLE_SIZE, workArea)
     expect(res.overlayOffset).toEqual({ x: 0, y: 68 })
-    expect(res.petOffset).toEqual({ x: 48, y: 0 })
-    expect(res.windowRect).toEqual({ x: 552, y: 10, width: 160, height: 112 })
+    expect(res.petOffset).toEqual({ x: 68, y: 0 })
+    expect(res.windowRect).toEqual({ x: 532, y: 10, width: 200, height: 124 })
   })
 
   it('贴左右边缘时气泡横向钳制在工作区内', () => {

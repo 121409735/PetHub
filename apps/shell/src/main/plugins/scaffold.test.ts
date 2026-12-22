@@ -79,6 +79,7 @@ describe('create-plugin 模板脚手架', () => {
       version: '0.1.0',
       icon: 'star',
       permissions: [],
+      sdk: '^0.2',
     })
     expect(files['index.tsx']).toContain("pet.command('小\\'工具'")
     expect(files['index.tsx']).not.toContain('__PLUGIN_')

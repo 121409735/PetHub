@@ -1,4 +1,4 @@
-import type { AvatarAction } from '../../shared/avatar'
+import type { AvatarAction, CommandInfo } from '@pet/plugin-sdk'
 import type {
   AvatarInfo,
   ClipboardEntry,
@@ -6,7 +6,10 @@ import type {
   PetEventPayload,
   PluginInfo,
 } from '../../shared/ipc'
+import { withTimeout } from './timeout'
 import type { PluginError } from './types'
+
+const DISPOSE_TIMEOUT_MS = 5000
 
 export interface AvatarRendererDescriptor {
   pluginId: string
@@ -20,6 +23,7 @@ export interface PluginHandlers {
   emote(pluginId: string, action: AvatarAction | null): void
   notify(pluginId: string, title: string, body?: string): void
   reportError(pluginId: string, message: string): void
+  log?(pluginId: string, level: 'info' | 'warn' | 'error', message: string): void
 }
 
 export interface NormalizedPanelRequest {
@@ -31,8 +35,11 @@ export interface NormalizedPanelRequest {
 }
 
 export interface PendingCommand {
+  id?: string
   label: string
   icon?: string
+  group?: string
+  order?: number
   run: () => void | Promise<void>
 }
 
@@ -41,6 +48,7 @@ export interface RegisteredCommand {
   pluginId: string
   label: string
   icon: string
+  group?: string
   run: () => void | Promise<void>
 }
 
@@ -70,7 +78,7 @@ export interface PluginRuntime {
   listeners: Map<string, Set<(payload: PetEventPayload) => void>>
   avatarListeners?: Set<(active: AvatarInfo | null) => void>
   clipboardListeners?: Set<(entry: ClipboardEntry) => void>
-  panelMessageListeners?: Set<(action: string, payload: unknown) => void>
+  panelMessageListeners?: Set<(action: string, payload: unknown) => unknown | Promise<unknown>>
   cleanups?: Array<() => void>
 }
 
@@ -85,7 +93,41 @@ function toInfo(record: PluginRecord): PluginInfo {
     enabled: record.status !== 'disabled',
     status: record.status,
     commandCount: record.commandCount,
+    permissions: [...(record.permissions ?? [])],
     ...(record.error !== undefined ? { error: { ...record.error } } : {}),
+  }
+}
+
+function errMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+async function disposeRuntime(
+  pluginId: string,
+  runtime: PluginRuntime,
+  onError?: (pluginId: string, message: string) => void,
+): Promise<void> {
+  for (const set of runtime.listeners.values()) set.clear()
+  runtime.avatarListeners?.clear()
+  runtime.clipboardListeners?.clear()
+  runtime.panelMessageListeners?.clear()
+  for (const cleanup of runtime.cleanups ?? []) {
+    try {
+      cleanup()
+    } catch (err) {
+      onError?.(pluginId, `资源释放失败：${errMessage(err)}`)
+    }
+  }
+  if (runtime.dispose !== undefined) {
+    try {
+      await withTimeout(
+        Promise.resolve().then(() => runtime.dispose?.()),
+        DISPOSE_TIMEOUT_MS,
+        `dispose 超时（${DISPOSE_TIMEOUT_MS}ms）`,
+      )
+    } catch (err) {
+      onError?.(pluginId, `dispose 失败：${errMessage(err)}`)
+    }
   }
 }
 
@@ -94,6 +136,11 @@ export class PluginRegistry {
   private readonly pluginMap = new Map<string, PluginRecord>()
   private readonly runtimeMap = new Map<string, PluginRuntime>()
   private readonly errorList: PluginError[] = []
+  private readonly onError?: (pluginId: string, message: string) => void
+
+  constructor(onError?: (pluginId: string, message: string) => void) {
+    this.onError = onError
+  }
 
   get commands(): readonly RegisteredCommand[] {
     return this.commandList
@@ -109,6 +156,13 @@ export class PluginRegistry {
 
   getPlugin(id: string): PluginRecord | undefined {
     return this.pluginMap.get(id)
+  }
+
+  findByDir(dir: string): PluginRecord | undefined {
+    for (const record of this.pluginMap.values()) {
+      if (record.dir === dir) return record
+    }
+    return undefined
   }
 
   getRuntime(id: string): PluginRuntime | undefined {
@@ -136,12 +190,14 @@ export class PluginRegistry {
   }
 
   addPlugin(meta: PluginMeta, pending: PendingCommand[], runtime?: PluginRuntime): void {
-    pending.forEach((cmd, index) => {
+    const sorted = [...pending].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    sorted.forEach((cmd, index) => {
       this.commandList.push({
-        id: `${meta.id}:${index}`,
+        id: cmd.id !== undefined ? `${meta.id}:${cmd.id}` : `${meta.id}:${index}`,
         pluginId: meta.id,
         label: cmd.label,
         icon: cmd.icon ?? meta.icon,
+        ...(cmd.group !== undefined ? { group: cmd.group } : {}),
         run: cmd.run,
       })
     })
@@ -184,6 +240,47 @@ export class PluginRegistry {
     })
   }
 
+  removeErrorsFor(pluginId: string): void {
+    for (let i = this.errorList.length - 1; i >= 0; i -= 1) {
+      if (this.errorList[i].pluginId === pluginId) this.errorList.splice(i, 1)
+    }
+  }
+
+  /** 卸载单个插件：清掉命令、记录与运行时（含 dispose 钩子）。 */
+  async removePlugin(id: string): Promise<void> {
+    const runtime = this.runtimeMap.get(id)
+    this.runtimeMap.delete(id)
+    this.pluginMap.delete(id)
+    for (let i = this.commandList.length - 1; i >= 0; i -= 1) {
+      if (this.commandList[i].pluginId === id) this.commandList.splice(i, 1)
+    }
+    if (runtime !== undefined) await disposeRuntime(id, runtime, this.onError)
+  }
+
+  /** 把另一份单插件注册表合并进来；id 冲突的插件与命令跳过，返回被跳过的 id。 */
+  adopt(other: PluginRegistry): string[] {
+    const skipped: string[] = []
+    for (const record of other.plugins()) {
+      if (this.pluginMap.has(record.id)) {
+        skipped.push(record.id)
+        continue
+      }
+      this.pluginMap.set(record.id, {
+        ...record,
+        ...(record.error !== undefined ? { error: { ...record.error } } : {}),
+      })
+      const runtime = other.runtimeMap.get(record.id)
+      if (runtime !== undefined) this.runtimeMap.set(record.id, runtime)
+      for (const cmd of other.commandList) {
+        if (cmd.pluginId === record.id) this.commandList.push({ ...cmd })
+      }
+      for (const err of other.errorList) {
+        if (err.pluginId === record.id) this.errorList.push(err)
+      }
+    }
+    return skipped
+  }
+
   plugins(): PluginRecord[] {
     return [...this.pluginMap.values()].map((record) => ({
       ...record,
@@ -196,7 +293,23 @@ export class PluginRegistry {
   }
 
   menuCommands(): MenuCommand[] {
-    return this.commandList.map(({ id, pluginId, label, icon }) => ({ id, pluginId, label, icon }))
+    return this.commandList.map(({ id, pluginId, label, icon, group }) => ({
+      id,
+      pluginId,
+      label,
+      icon,
+      ...(group !== undefined ? { group } : {}),
+    }))
+  }
+
+  commandInfos(): CommandInfo[] {
+    return this.commandList.map(({ id, pluginId, label, icon, group }) => ({
+      id,
+      pluginId,
+      label,
+      icon,
+      ...(group !== undefined ? { group } : {}),
+    }))
   }
 
   findCommand(id: string): RegisteredCommand | undefined {
@@ -209,74 +322,61 @@ export class PluginRegistry {
     for (const listener of [...listeners]) {
       try {
         listener(payload)
-      } catch {
-        // 插件事件回调异常不扩散到宿主
+      } catch (err) {
+        this.onError?.(pluginId, `事件回调异常（${payload.type}）：${errMessage(err)}`)
       }
     }
   }
 
   emitAvatarChanged(active: AvatarInfo | null): void {
-    for (const runtime of this.runtimeMap.values()) {
+    for (const [pluginId, runtime] of this.runtimeMap) {
       if (runtime.avatarListeners === undefined) continue
       for (const listener of [...runtime.avatarListeners]) {
         try {
           listener(active)
-        } catch {
-          // 插件回调异常不扩散到宿主
+        } catch (err) {
+          this.onError?.(pluginId, `形象变更回调异常：${errMessage(err)}`)
         }
       }
     }
   }
 
-  emitPanelMessage(pluginId: string, action: string, payload: unknown): void {
+  async emitPanelMessage(pluginId: string, action: string, payload: unknown): Promise<unknown> {
     const handlers = this.runtimeMap.get(pluginId)?.panelMessageListeners
-    if (handlers === undefined) return
+    if (handlers === undefined) return undefined
+    let result: unknown
     for (const handler of [...handlers]) {
       try {
-        handler(action, payload)
-      } catch {
-        // 面板消息回调异常不扩散到宿主
+        const value = await handler(action, payload)
+        if (value !== undefined) result = value
+      } catch (err) {
+        this.onError?.(pluginId, `面板消息「${action}」处理失败：${errMessage(err)}`)
+        throw err
       }
     }
+    return result
   }
 
   emitClipboardEntry(entry: ClipboardEntry): void {
-    for (const runtime of this.runtimeMap.values()) {
+    for (const [pluginId, runtime] of this.runtimeMap) {
       if (runtime.clipboardListeners === undefined) continue
       for (const listener of [...runtime.clipboardListeners]) {
         try {
           listener({ ...entry })
-        } catch {
-          // 插件回调异常不扩散到宿主
+        } catch (err) {
+          this.onError?.(pluginId, `剪贴板回调异常：${errMessage(err)}`)
         }
       }
     }
   }
 
   async dispose(): Promise<void> {
-    const runtimes = [...this.runtimeMap.values()]
+    const runtimes = [...this.runtimeMap.entries()]
     this.runtimeMap.clear()
     this.commandList.length = 0
     this.pluginMap.clear()
-    for (const runtime of runtimes) {
-      for (const set of runtime.listeners.values()) set.clear()
-      runtime.avatarListeners?.clear()
-      runtime.clipboardListeners?.clear()
-      runtime.panelMessageListeners?.clear()
-      for (const cleanup of runtime.cleanups ?? []) {
-        try {
-          cleanup()
-        } catch {
-          // 单个资源释放失败不阻断整体卸载
-        }
-      }
-      if (runtime.dispose !== undefined) {
-        try {
-          await runtime.dispose()
-        } catch {
-          // 卸载钩子异常不阻断整体卸载
-        }
-      }
+    for (const [pluginId, runtime] of runtimes) {
+      await disposeRuntime(pluginId, runtime, this.onError)
     }
   }
 }

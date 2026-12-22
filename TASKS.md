@@ -95,9 +95,9 @@
 |---|---|---|---|
 | [020](.scratch/pethub/tickets/020-拖入安装.md) | 拖文件夹到宠物身上即安装 | 012 | TODO |
 | [021](.scratch/pethub/tickets/021-轮盘菜单.md) | 右键轮盘菜单 | 010 | TODO |
-| [022](.scratch/pethub/tickets/022-动画包作为插件.md) | 动画包 / 皮肤作为插件 | 012, 017 | TODO |
+| [022](.scratch/pethub/tickets/022-动画包作为插件.md) | 动画包 / 皮肤作为插件 | 012, 017 | DONE（由 023–026 接管关闭） |
 
-> 与 M4 关系：022 的形象可插拔部分由 M4 工单 023–026 正式承担，022 保留作占位，以 M4 出口判据为准。
+> 与 M4 关系：022 已由 M4 工单 023–026 接管并关闭；以 M4 出口判据为准。
 
 ## M4 形象系统（形象可插拔）
 
@@ -107,10 +107,10 @@
 |---|---|---|---|
 | [023](.scratch/pethub/tickets/023-形象系统A-渲染抽象.md) | 渲染抽象：AvatarAdapter + 内置 atlas 适配器 | 无（前置：形象线收口） | DONE |
 | [024](.scratch/pethub/tickets/024-形象系统B-avatar-API与切换器.md) | pet.avatar API + 切换器内置插件 | 023 | DONE |
-| [025](.scratch/pethub/tickets/025-形象系统C-Live2D插件.md) | Live2D 渲染插件 | 024 | DONE |
+| [025](.scratch/pethub/tickets/025-形象系统C-Live2D插件.md) | Live2D 渲染插件 | 024 | DOING（真实 Cubism 渲染未验证） |
 | [026](.scratch/pethub/tickets/026-形象系统D-导入与兜底.md) | 形象导入与失败兜底 | 025, 020 | DONE |
 
-**M4 出口判据**：放入一个 Live2D 形象包即可切换使用；切换 10 次内存回落；坏包或缺插件时静默回退内置形象且管理器可见错误；换形象后交互行为与内置形象完全一致。
+**M4 出口判据（当前未达成）**：放入一个 Live2D 形象包即可切换使用；切换 10 次内存回落；坏包或缺插件时静默回退内置形象且管理器可见错误；换形象后交互行为与内置形象完全一致。未达成原因：025 真实 Cubism 模型渲染尚未联网实机验证；026 拖入安装待 020 接入。
 
 - 023 完成备注：抽出 `AvatarAdapterV0`（setAction/tick/hitTest?/resize?/dispose）与 `shared/avatar.ts`（avatar.json v1 校验、size 64–512 钳制、锚点、路径穿越拒绝）；内置 atlas 适配器接管全部绘制/帧选择/命中采样（alpha 采样从 App 迁入），App 只持 provider/adapter；atlas.ts/hit.ts/machine.ts/playback.ts/motion.ts 契约未动
 - 024 完成备注：与施工图三处偏差——①SDK 无 `register()`，改为插件清单声明 `renderer`+`avatar` 入口，主进程 esbuild 编译 `avatar.js`（iife，global `__petAvatarBundle`），宠物窗按 `scriptUrl?rev` 加载并校验 renderer 一致；②mount ctx 用 `baseUrl` 而非 `manifest.dir`；③`avatar:changed` 载荷为 `{activeId}` 而非完整 active。新增 `pethub-avatar://packs/user/<id>/<rel>` 协议（CSP 加 `pethub-avatar:`）；`pet.avatar`（activate 校验 permissions 含 `avatar`）与面板 IPC；按 sizeHint 动态调窗（底部中心保持，面板开则贴面板顶重叠 8 DIP），`builtin` 挂载失败只记错误不广播防循环；内置 `avatar-switcher`（缩略图、错误置灰、使用中）；CDP 16/16（尺寸 200×160、吸附、摸头、挂起 5s 超时回退并记 `avatar:hang-test`）
@@ -150,5 +150,6 @@
 | 2026-12-22 | 016 插件模板脚手架完成：`templates/plugin/` 模板 + `scripts/create-plugin.mjs`（CLI 与可编程 API）+ `npm run new-plugin`；scaffold 单测 3 例覆盖生成→宿主加载→命令→面板；`docs/插件开发指南.md` 补齐清单字段/权限/API/PanelProps/常见错误表。单测 48 文件 373 例；CDP verify-scaffold 12/12，脚本自动化全程 7.5 秒 |
 | 2026-12-22 | 017 素材正式化完成：walk 两帧 + 图集注册与运行时接入；`pet-sheet-lib`/`build-pet-sheet`/`check-pet-atlas` 管线与 12 色蓝紫色板量化；UI 强调 token 对齐；`assets/pet/README.md` 生产说明。单测 49 文件 375 例；check:atlas 通过；CDP verify-asset-017 12/12 |
 | 2026-12-22 | 018 可安装的成品完成：electron-builder NSIS 安装包（`release/PetHub-Setup-0.1.0.exe`）、多尺寸 ICO 生成脚本、缓存 `D:\Data\electron-builder\cache` 重定向；打包版 esbuild 二进制路径 banner 修复与首启 mkdir；安装/卸载/数据目录/备份迁移文档写入 README。安装版 verify-install-018 12/12，卸载保留 `D:\Data\PetHub` |
+| 2026-12-22 | 审阅修复批次：插件按目录增量重载（改一个插件不再重置其它插件，面板只在所属插件重载时刷新）；`protected` 仅内置生效；新增 `management` 权限门控 `pet.plugins`/面板管理 API；单实例锁；`PETHUB_HOME` 与无 D 盘回退；setup/dispose 5s 超时；HTTP 逐跳校验重定向 + 2MB 响应截断 + `network.any`；形象适配器类型进 SDK；面板 `send` 升级为可 await 的 invoke；新增 `pet.bus`（provide/invoke/emit/on）与 manifest `provides/consumes`；适配器 tick/setAction/hitTest 异常隔离并回退；manifest `sdk` 版本约束；气泡加宽换行并限长；storage 损坏留证（`.corrupt-*`）+ 1MB 上限；`pet.log` + 日志落盘轮转 + 监听器异常上报 + 错误堆栈；命令 `id/group/order` 与内置 `command-palette` 插件；托盘「开机自启」；CI 工作流；设计分析稿归档 `docs/archive/`；README/施工图/开发指南/首版规格对齐；025 改为 DOING（真实 Cubism 未验证），M4 出口判据标注未达成。单测 53 文件 395 例 |
 | 2026-12-22 | 托盘图标美化：ImageGen 新 Q 版头像源图 `assets/pet/tray-icon-source.png`；`scripts/build-tray-icon.mjs` 抠图→方裁→12 色量化→小尺寸光学增强（紧裁切/提对比饱和/加深描边眼睛）→输出 16/24/32/48/64 多帧 `tray-icon.ico`（替代原 32px 占位 png，主进程与 extraResources 同步）；任务栏实测 150% 缩放清晰可辨 |
 | 2026-12-22 | 修复安装版非仓库 cwd 启动时插件全部编译失败：`resolveFrom` 改为 `app.getAppPath()` 基准，esbuild 不读 asar 故 react 改运行时 `createRequire` 桥接；重装后 8 内置 + 用户插件全部加载，CDP verify-cwd-fix 9/9 |

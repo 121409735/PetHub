@@ -47,6 +47,7 @@ describe('PluginRegistry', () => {
         enabled: true,
         status: 'loaded',
         commandCount: 2,
+        permissions: [],
       },
     ])
   })
@@ -76,6 +77,7 @@ describe('PluginRegistry', () => {
         enabled: false,
         status: 'disabled',
         commandCount: 0,
+        permissions: [],
       },
     ])
   })

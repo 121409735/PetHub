@@ -293,8 +293,12 @@ export function App() {
       if (machine.phase !== 'smallAction') activeKind = null
 
       if (runtime !== null) {
-        const result = runtime.tick(dt)
-        if (result.finished === true) dispatch({ type: 'animationDone' })
+        try {
+          const result = runtime.tick(dt)
+          if (result.finished === true) dispatch({ type: 'animationDone' })
+        } catch (err) {
+          console.error(`[pet] 动画帧异常：${err instanceof Error ? err.message : String(err)}`)
+        }
       }
       raf = requestAnimationFrame(frame)
     }

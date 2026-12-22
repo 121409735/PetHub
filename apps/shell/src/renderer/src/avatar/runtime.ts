@@ -52,7 +52,10 @@ function extractProvider(bundle: unknown): AvatarProviderV0 | null {
   return candidate as AvatarProviderV0
 }
 
-function loadScriptProvider(scriptUrl: string, expectedRenderer: string): Promise<AvatarProviderV0> {
+function loadScriptProvider(
+  scriptUrl: string,
+  expectedRenderer: string,
+): Promise<AvatarProviderV0> {
   return new Promise((resolve, reject) => {
     const boot = globalThis as AvatarBundleGlobal
     boot.__petAvatarBundle = undefined
@@ -97,6 +100,7 @@ export function createAvatarRuntime(options: AvatarRuntimeOptions): AvatarRuntim
   let adapter: AvatarAdapterV0 | null = null
   let canvas: HTMLCanvasElement | null = null
   let manifest: AvatarManifest | null = null
+  let activeId: string | null = null
   let seq = 0
   let disposed = false
 
@@ -127,6 +131,7 @@ export function createAvatarRuntime(options: AvatarRuntimeOptions): AvatarRuntim
     const token = seq
     clearCurrent()
     manifest = state.manifest
+    activeId = state.active?.id ?? null
     options.onStateChange?.(state)
 
     const active = state.active
@@ -202,19 +207,52 @@ export function createAvatarRuntime(options: AvatarRuntimeOptions): AvatarRuntim
       })
   }
 
+  const failRuntime = (message: string): void => {
+    if (adapter === null) return
+    const failedId = activeId
+    clearCurrent()
+    options.onError?.(message)
+    if (failedId !== null) {
+      report(() => options.host.reportAvatarFailed(failedId, message))
+    }
+  }
+
   return {
     apply,
     setAction(action, opts) {
       if (disposed) return
-      adapter?.setAction(action, opts)
+      if (adapter === null) return
+      try {
+        adapter.setAction(action, opts)
+      } catch (err) {
+        failRuntime(
+          `形象「${activeId ?? '未知'}」setAction 异常：${err instanceof Error ? err.message : String(err)}`,
+        )
+      }
     },
     tick(dtMs) {
       if (disposed || adapter === null) return {}
-      return adapter.tick(dtMs)
+      try {
+        return adapter.tick(dtMs)
+      } catch (err) {
+        failRuntime(
+          `形象「${activeId ?? '未知'}」tick 异常：${err instanceof Error ? err.message : String(err)}`,
+        )
+        return {}
+      }
     },
     hitTest(x, y) {
       if (disposed) return false
-      if (adapter !== null && adapter.hitTest !== undefined) return adapter.hitTest(x, y)
+      if (adapter !== null && adapter.hitTest !== undefined) {
+        try {
+          return adapter.hitTest(x, y)
+        } catch (err) {
+          failRuntime(
+            `形象「${activeId ?? '未知'}」hitTest 异常：${err instanceof Error ? err.message : String(err)}`,
+          )
+          return false
+        }
+      }
       if (canvas === null || manifest === null) return false
       try {
         const ctx = canvas.getContext('2d')
@@ -237,6 +275,7 @@ export function createAvatarRuntime(options: AvatarRuntimeOptions): AvatarRuntim
       seq += 1
       clearCurrent()
       manifest = null
+      activeId = null
     },
   }
 }

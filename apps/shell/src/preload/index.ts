@@ -76,7 +76,8 @@ const panelApi: PetPanelApi = {
   httpRequest: (request) =>
     ipcRenderer.invoke(IPC.panelHttpRequest, request) as Promise<PanelHttpResponse>,
   say: (text) => ipcRenderer.invoke(IPC.panelSay, text) as Promise<void>,
-  sendToPlugin: (action, payload) => ipcRenderer.send(IPC.panelToPlugin, action, payload),
+  sendToPlugin: (action, payload) =>
+    ipcRenderer.invoke(IPC.panelToPlugin, action, payload) as Promise<unknown>,
   plugins: {
     list: () => ipcRenderer.invoke(IPC.panelPluginsList) as Promise<PluginInfo[]>,
     setEnabled: (id, enabled) =>
@@ -94,6 +95,13 @@ const panelApi: PetPanelApi = {
     activate: (id) => ipcRenderer.invoke(IPC.avatarActivate, id) as Promise<void>,
     revealFolder: () => ipcRenderer.invoke(IPC.avatarReveal) as Promise<void>,
     onChanged: (listener) => subscribe<AvatarChangedEvent>(IPC.avatarChanged, listener),
+  },
+  commands: {
+    list: () =>
+      ipcRenderer.invoke(IPC.panelCommandsList) as Promise<
+        Array<{ id: string; pluginId: string; label: string; icon: string; group?: string }>
+      >,
+    run: (id) => ipcRenderer.invoke(IPC.panelCommandsRun, id) as Promise<void>,
   },
 }
 

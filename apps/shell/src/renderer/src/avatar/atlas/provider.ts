@@ -34,7 +34,7 @@ export const builtinAtlasProvider: AvatarProviderV0 = {
     if (context.baseUrl !== null) throw new Error('内置图集形象不支持用户包 baseUrl')
     const image = await loadSheet()
     return createAtlasAdapter({
-      canvas: context.canvas,
+      canvas: context.canvas as unknown as HTMLCanvasElement,
       image,
       atlas: builtinAtlas,
       manifest: builtinAvatarManifest,
