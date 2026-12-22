@@ -1,13 +1,22 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import {
+  Badge,
   Button,
+  CodeBlock,
   CustomArea,
+  Drawer,
+  EmptyState,
+  IconButton,
   Input,
+  KeyHint,
   Panel,
   PixelText,
   Progress,
+  SearchField,
+  SegmentedControl,
   Select,
+  Stepper,
   Switch,
   Tabs,
   Textarea,
@@ -147,5 +156,189 @@ describe('@pet/ui 组件', () => {
 
     const neg = renderToStaticMarkup(<Progress value={-5} />)
     expect(neg).toContain('width:0%')
+  })
+
+  it('IconButton 用 label 作为 aria-label 与默认 title', () => {
+    const html = renderToStaticMarkup(<IconButton label="复制">⧉</IconButton>)
+    expect(html).toContain('petui-icon-button--md')
+    expect(html).toContain('aria-label="复制"')
+    expect(html).toContain('title="复制"')
+
+    const custom = renderToStaticMarkup(
+      <IconButton label="删除" size="sm" title="删除步骤" disabled>
+        ×
+      </IconButton>,
+    )
+    expect(custom).toContain('petui-icon-button--sm')
+    expect(custom).toContain('title="删除步骤"')
+    expect(custom).toContain('disabled')
+  })
+
+  it('Badge 输出语气类名与状态圆点', () => {
+    const success = renderToStaticMarkup(
+      <Badge tone="success" dot>
+        已启用
+      </Badge>,
+    )
+    expect(success).toContain('petui-badge--success')
+    expect(success).toContain('petui-badge__dot')
+    expect(success).toContain('已启用')
+
+    const neutral = renderToStaticMarkup(<Badge>未启用</Badge>)
+    expect(neutral).toContain('petui-badge--neutral')
+    expect(neutral).not.toContain('petui-badge__dot')
+
+    const perm = renderToStaticMarkup(<Badge tone="perm">network.any</Badge>)
+    expect(perm).toContain('petui-badge--perm')
+  })
+
+  it('SegmentedControl 标记激活项并渲染计数', () => {
+    const html = renderToStaticMarkup(
+      <SegmentedControl
+        ariaLabel="请求模式"
+        value="chain"
+        onChange={() => {}}
+        options={[
+          { value: 'single', label: '单请求' },
+          { value: 'chain', label: '链式请求', count: 3 },
+        ]}
+      />,
+    )
+    expect(html).toContain('role="tablist"')
+    expect(html).toContain('aria-label="请求模式"')
+    expect(html.match(/aria-selected="true"/g)?.length).toBe(1)
+    expect(html).toContain('petui-segmented__item--active')
+    expect(html).toContain('petui-segmented__count')
+    expect(html).toContain('>3<')
+  })
+
+  it('SearchField 有值时才显示清空按钮', () => {
+    const empty = renderToStaticMarkup(
+      <SearchField value="" onChange={() => {}} placeholder="搜索插件" />,
+    )
+    expect(empty).toContain('petui-search__icon')
+    expect(empty).toContain('aria-label="搜索插件"')
+    expect(empty).not.toContain('petui-search__clear')
+
+    const filled = renderToStaticMarkup(
+      <SearchField value="http" onChange={() => {}} ariaLabel="搜索" />,
+    )
+    expect(filled).toContain('petui-search__clear')
+    expect(filled).toContain('aria-label="清空搜索"')
+    expect(filled).toContain('value="http"')
+  })
+
+  it('KeyHint 渲染键帽与说明文字', () => {
+    const html = renderToStaticMarkup(<KeyHint keys={['Ctrl', 'Enter']} label="发送" />)
+    expect(html.match(/class="petui-key"/g)?.length).toBe(2)
+    expect(html).toContain('Ctrl')
+    expect(html).toContain('Enter')
+    expect(html).toContain('petui-keyhint__label')
+    expect(html).toContain('发送')
+  })
+
+  it('EmptyState 渲染默认插画、标题、说明与操作', () => {
+    const html = renderToStaticMarkup(
+      <EmptyState title="还没有插件" description="从模板创建一个" action={<Button>创建</Button>} />,
+    )
+    expect(html).toContain('petui-empty__art')
+    expect(html).toContain('{ }')
+    expect(html).toContain('还没有插件')
+    expect(html).toContain('从模板创建一个')
+    expect(html).toContain('petui-empty__action')
+    expect(html).toContain('petui-button')
+
+    const customArt = renderToStaticMarkup(<EmptyState title="空" art={<span>★</span>} />)
+    expect(customArt).toContain('★')
+    expect(customArt).not.toContain('{ }')
+  })
+
+  it('CodeBlock 输出行号、占位文案与最大高度', () => {
+    const html = renderToStaticMarkup(<CodeBlock text={'{\n  "a": 1\n}'} ariaLabel="响应体" />)
+    expect(html).toContain('petui-code__nums')
+    expect(html.match(/<span>\d+<\/span>/g)?.length).toBe(3)
+    expect(html).toContain('aria-label="响应体"')
+    expect(html).toContain('&quot;a&quot;')
+
+    const noNums = renderToStaticMarkup(<CodeBlock text="plain" lineNumbers={false} />)
+    expect(noNums).not.toContain('petui-code__nums')
+
+    const empty = renderToStaticMarkup(<CodeBlock text="" maxHeight={120} placeholder="暂无响应" />)
+    expect(empty).toContain('暂无响应')
+    expect(empty).toContain('max-height:120px')
+    expect(empty).not.toContain('petui-code__nums')
+  })
+
+  it('Stepper 输出步骤状态、激活项与选中回调', () => {
+    let selected = ''
+    const html = renderToStaticMarkup(
+      <Stepper
+        ariaLabel="请求步骤"
+        activeId="b"
+        onSelect={(id) => {
+          selected = id
+        }}
+        steps={[
+          { id: 'a', title: '登录', meta: '200 · 120ms', status: 'done' },
+          { id: 'b', title: '查询', meta: '待运行', status: 'pending' },
+          { id: 'c', title: '删除', meta: '失败', status: 'error' },
+          { id: 'd', title: '清理', status: 'skipped' },
+        ]}
+      />,
+    )
+    expect(html).toContain('aria-label="请求步骤"')
+    expect(html).toContain('petui-step--done')
+    expect(html).toContain('petui-step--error')
+    expect(html).toContain('petui-step--skipped')
+    expect(html).toContain('petui-step--active')
+    expect(html).toContain('✓')
+    expect(html).toContain('!')
+    expect(html.match(/aria-current="step"/g)?.length).toBe(1)
+    expect(selected).toBe('')
+  })
+
+  it('Drawer 关闭时不渲染，打开时输出对话框结构与页脚', () => {
+    expect(
+      renderToStaticMarkup(
+        <Drawer open={false} title="添加插件" onClose={() => {}}>
+          内容
+        </Drawer>,
+      ),
+    ).toBe('')
+
+    const html = renderToStaticMarkup(
+      <Drawer open title="添加插件" onClose={() => {}} footer={<Button>创建</Button>} width={300}>
+        <span>抽屉内容</span>
+      </Drawer>,
+    )
+    expect(html).toContain('petui-drawer-layer')
+    expect(html).toContain('petui-drawer__shade')
+    expect(html).toContain('role="dialog"')
+    expect(html).toContain('aria-modal="true"')
+    expect(html).toContain('aria-label="添加插件"')
+    expect(html).toContain('width:300px')
+    expect(html).toContain('抽屉内容')
+    expect(html).toContain('petui-drawer__foot')
+    expect(html).toContain('aria-label="关闭"')
+  })
+
+  it('Input/Select/Textarea 支持 error 态并替换 hint', () => {
+    const input = renderToStaticMarkup(
+      <Input label="插件 id" hint="小写字母" error="id 已存在" value="x" readOnly />,
+    )
+    expect(input).toContain('petui-input--error')
+    expect(input).toContain('petui-field__error')
+    expect(input).toContain('id 已存在')
+    expect(input).not.toContain('petui-field__hint')
+
+    const select = renderToStaticMarkup(
+      <Select label="模板" error="必选" options={[{ value: 'basic', label: '基础' }]} />,
+    )
+    expect(select).toContain('petui-select--error')
+    expect(select).toContain('必选')
+
+    const area = renderToStaticMarkup(<Textarea error="JSON 无效" defaultValue="{" />)
+    expect(area).toContain('petui-textarea--error')
+    expect(area).toContain('JSON 无效')
   })
 })

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type {
   ButtonHTMLAttributes,
   CSSProperties,
@@ -118,6 +119,34 @@ export function Panel({ title, children, className }: PanelBoxProps) {
   )
 }
 
+export interface CardProps {
+  title?: ReactNode
+  actions?: ReactNode
+  children: ReactNode
+  tone?: 'default' | 'danger'
+  className?: string
+  style?: CSSProperties
+}
+
+/** 卡片流的基础容器：白底、1.5px 描边、8px 圆角；标题行右侧可放操作。 */
+export function Card({ title, actions, children, tone = 'default', className, style }: CardProps) {
+  const classes = ['petui-card']
+  if (tone === 'danger') classes.push('petui-card--danger')
+  if (className !== undefined) classes.push(className)
+  const hasHead = title !== undefined || actions !== undefined
+  return (
+    <section className={classes.join(' ')} style={style}>
+      {hasHead && (
+        <div className="petui-card__head">
+          {title !== undefined && <div className="petui-card__title">{title}</div>}
+          {actions !== undefined && <div className="petui-card__actions">{actions}</div>}
+        </div>
+      )}
+      {children}
+    </section>
+  )
+}
+
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'soft' | 'danger' | 'ghost'
   size?: 'sm' | 'md'
@@ -138,21 +167,24 @@ export function Button({
 export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   label?: string
   hint?: string
+  error?: string
 }
 
-export function Textarea({ label, hint, className, ...rest }: TextareaProps) {
-  const area = (
-    <textarea
-      className={className === undefined ? 'petui-textarea' : `petui-textarea ${className}`}
-      {...rest}
-    />
-  )
-  if (label === undefined && hint === undefined) return area
+export function Textarea({ label, hint, error, className, ...rest }: TextareaProps) {
+  const classes = ['petui-textarea']
+  if (error !== undefined) classes.push('petui-textarea--error')
+  if (className !== undefined) classes.push(className)
+  const area = <textarea className={classes.join(' ')} {...rest} />
+  if (label === undefined && hint === undefined && error === undefined) return area
   return (
     <label className="petui-field">
       {label !== undefined && <span className="petui-field__label">{label}</span>}
       {area}
-      {hint !== undefined && <span className="petui-field__hint">{hint}</span>}
+      {error !== undefined ? (
+        <span className="petui-field__error">{error}</span>
+      ) : (
+        hint !== undefined && <span className="petui-field__hint">{hint}</span>
+      )}
     </label>
   )
 }
@@ -160,21 +192,24 @@ export function Textarea({ label, hint, className, ...rest }: TextareaProps) {
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string
   hint?: string
+  error?: string
 }
 
-export function Input({ label, hint, className, ...rest }: InputProps) {
-  const input = (
-    <input
-      className={className === undefined ? 'petui-input' : `petui-input ${className}`}
-      {...rest}
-    />
-  )
-  if (label === undefined && hint === undefined) return input
+export function Input({ label, hint, error, className, ...rest }: InputProps) {
+  const classes = ['petui-input']
+  if (error !== undefined) classes.push('petui-input--error')
+  if (className !== undefined) classes.push(className)
+  const input = <input className={classes.join(' ')} {...rest} />
+  if (label === undefined && hint === undefined && error === undefined) return input
   return (
     <label className="petui-field">
       {label !== undefined && <span className="petui-field__label">{label}</span>}
       {input}
-      {hint !== undefined && <span className="petui-field__hint">{hint}</span>}
+      {error !== undefined ? (
+        <span className="petui-field__error">{error}</span>
+      ) : (
+        hint !== undefined && <span className="petui-field__hint">{hint}</span>
+      )}
     </label>
   )
 }
@@ -187,15 +222,16 @@ export interface SelectOption {
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string
   hint?: string
+  error?: string
   options: readonly SelectOption[]
 }
 
-export function Select({ label, hint, options, className, ...rest }: SelectProps) {
+export function Select({ label, hint, error, options, className, ...rest }: SelectProps) {
+  const classes = ['petui-select']
+  if (error !== undefined) classes.push('petui-select--error')
+  if (className !== undefined) classes.push(className)
   const select = (
-    <select
-      className={className === undefined ? 'petui-select' : `petui-select ${className}`}
-      {...rest}
-    >
+    <select className={classes.join(' ')} {...rest}>
       {options.map((option) => (
         <option key={option.value} value={option.value}>
           {option.label}
@@ -203,12 +239,16 @@ export function Select({ label, hint, options, className, ...rest }: SelectProps
       ))}
     </select>
   )
-  if (label === undefined && hint === undefined) return select
+  if (label === undefined && hint === undefined && error === undefined) return select
   return (
     <label className="petui-field">
       {label !== undefined && <span className="petui-field__label">{label}</span>}
       {select}
-      {hint !== undefined && <span className="petui-field__hint">{hint}</span>}
+      {error !== undefined ? (
+        <span className="petui-field__error">{error}</span>
+      ) : (
+        hint !== undefined && <span className="petui-field__hint">{hint}</span>
+      )}
     </label>
   )
 }
@@ -329,6 +369,332 @@ export function CustomArea({ children, className, style, label }: CustomAreaProp
   return (
     <div className={classes.join(' ')} style={style} data-label={label}>
       {children}
+    </div>
+  )
+}
+
+export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  /** 必填，同时作为 aria-label 与默认 title */
+  label: string
+  size?: 'sm' | 'md'
+}
+
+export function IconButton({
+  label,
+  size = 'md',
+  className,
+  type,
+  title,
+  ...rest
+}: IconButtonProps) {
+  const classes = ['petui-icon-button', `petui-icon-button--${size}`]
+  if (className !== undefined) classes.push(className)
+  return (
+    <button
+      type={type ?? 'button'}
+      className={classes.join(' ')}
+      aria-label={label}
+      title={title ?? label}
+      {...rest}
+    />
+  )
+}
+
+export type BadgeTone = 'success' | 'info' | 'warn' | 'danger' | 'neutral' | 'perm'
+
+export interface BadgeProps {
+  tone?: BadgeTone
+  dot?: boolean
+  children: ReactNode
+  className?: string
+  title?: string
+}
+
+export function Badge({ tone = 'neutral', dot = false, children, className, title }: BadgeProps) {
+  const classes = ['petui-badge', `petui-badge--${tone}`]
+  if (className !== undefined) classes.push(className)
+  return (
+    <span className={classes.join(' ')} title={title}>
+      {dot && <span className="petui-badge__dot" aria-hidden="true" />}
+      {children}
+    </span>
+  )
+}
+
+export interface SegmentOption {
+  value: string
+  label: string
+  count?: string | number
+}
+
+export interface SegmentedControlProps {
+  options: readonly SegmentOption[]
+  value: string
+  onChange(value: string): void
+  ariaLabel?: string
+  className?: string
+}
+
+export function SegmentedControl({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  className,
+}: SegmentedControlProps) {
+  const classes = ['petui-segmented']
+  if (className !== undefined) classes.push(className)
+  return (
+    <div className={classes.join(' ')} role="tablist" aria-label={ariaLabel}>
+      {options.map((option) => {
+        const active = option.value === value
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            className={
+              active
+                ? 'petui-segmented__item petui-segmented__item--active'
+                : 'petui-segmented__item'
+            }
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+            {option.count !== undefined && (
+              <span className="petui-segmented__count">{option.count}</span>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export interface SearchFieldProps {
+  value: string
+  onChange(value: string): void
+  placeholder?: string
+  ariaLabel?: string
+  autoFocus?: boolean
+}
+
+export function SearchField({
+  value,
+  onChange,
+  placeholder,
+  ariaLabel,
+  autoFocus,
+}: SearchFieldProps) {
+  return (
+    <div className="petui-search">
+      <svg className="petui-search__icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+        <circle cx="7" cy="7" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        <path
+          d="M10.2 10.2 14 14"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+      </svg>
+      <input
+        className="petui-input petui-search__input"
+        value={value}
+        autoFocus={autoFocus}
+        spellCheck={false}
+        placeholder={placeholder}
+        aria-label={ariaLabel ?? placeholder ?? '搜索'}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {value !== '' && (
+        <button
+          type="button"
+          className="petui-search__clear"
+          aria-label="清空搜索"
+          onClick={() => onChange('')}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  )
+}
+
+export interface KeyHintProps {
+  keys: readonly string[]
+  label?: string
+  className?: string
+}
+
+export function KeyHint({ keys, label, className }: KeyHintProps) {
+  const classes = ['petui-keyhint']
+  if (className !== undefined) classes.push(className)
+  return (
+    <span className={classes.join(' ')}>
+      {keys.map((key, index) => (
+        <kbd key={`${key}-${index}`} className="petui-key">
+          {key}
+        </kbd>
+      ))}
+      {label !== undefined && <span className="petui-keyhint__label">{label}</span>}
+    </span>
+  )
+}
+
+export interface EmptyStateProps {
+  title: string
+  description?: string
+  art?: ReactNode
+  action?: ReactNode
+  className?: string
+}
+
+export function EmptyState({ title, description, art, action, className }: EmptyStateProps) {
+  const classes = ['petui-empty']
+  if (className !== undefined) classes.push(className)
+  return (
+    <div className={classes.join(' ')}>
+      <div className="petui-empty__art" aria-hidden="true">
+        {art ?? '{ }'}
+      </div>
+      <div className="petui-empty__title">{title}</div>
+      {description !== undefined && <div className="petui-empty__desc">{description}</div>}
+      {action !== undefined && <div className="petui-empty__action">{action}</div>}
+    </div>
+  )
+}
+
+export interface CodeBlockProps {
+  text: string
+  lineNumbers?: boolean
+  className?: string
+  style?: CSSProperties
+  maxHeight?: number | string
+  ariaLabel?: string
+  placeholder?: string
+}
+
+export function CodeBlock({
+  text,
+  lineNumbers = true,
+  className,
+  style,
+  maxHeight,
+  ariaLabel,
+  placeholder = '（空）',
+}: CodeBlockProps) {
+  const classes = ['petui-code']
+  if (className !== undefined) classes.push(className)
+  const lines = text.split('\n')
+  const mergedStyle: CSSProperties = {
+    ...(maxHeight !== undefined ? { maxHeight } : {}),
+    ...style,
+  }
+  return (
+    <div className={classes.join(' ')} style={mergedStyle} role="group" aria-label={ariaLabel}>
+      {lineNumbers && text !== '' && (
+        <div className="petui-code__nums" aria-hidden="true">
+          {lines.map((_, index) => (
+            <span key={index}>{index + 1}</span>
+          ))}
+        </div>
+      )}
+      <pre className="petui-code__pre">
+        <code>{text === '' ? placeholder : text}</code>
+      </pre>
+    </div>
+  )
+}
+
+export type StepStatus = 'pending' | 'done' | 'running' | 'error' | 'skipped'
+
+export interface StepItem {
+  id: string
+  title: string
+  meta?: string
+  status?: StepStatus
+}
+
+export interface StepperProps {
+  steps: readonly StepItem[]
+  activeId?: string
+  onSelect?(id: string): void
+  ariaLabel?: string
+}
+
+export function Stepper({ steps, activeId, onSelect, ariaLabel }: StepperProps) {
+  return (
+    <ol className="petui-stepper" aria-label={ariaLabel}>
+      {steps.map((step, index) => {
+        const status = step.status ?? 'pending'
+        const classes = ['petui-step', `petui-step--${status}`]
+        if (step.id === activeId) classes.push('petui-step--active')
+        return (
+          <li key={step.id} className={classes.join(' ')}>
+            <button
+              type="button"
+              className="petui-step__btn"
+              aria-current={step.id === activeId ? 'step' : undefined}
+              onClick={() => onSelect?.(step.id)}
+            >
+              <span className="petui-step__dot" aria-hidden="true">
+                {status === 'done' ? '✓' : status === 'error' ? '!' : index + 1}
+              </span>
+              <span className="petui-step__main">
+                <span className="petui-step__title">{step.title}</span>
+                {step.meta !== undefined && <span className="petui-step__meta">{step.meta}</span>}
+              </span>
+            </button>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+export interface DrawerProps {
+  open: boolean
+  title: string
+  onClose(): void
+  children: ReactNode
+  footer?: ReactNode
+  width?: number
+}
+
+export function Drawer({ open, title, onClose, children, footer, width = 320 }: DrawerProps) {
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      event.stopImmediatePropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [open, onClose])
+
+  if (!open) return null
+  return (
+    <div className="petui-drawer-layer">
+      <div className="petui-drawer__shade" onClick={onClose} />
+      <aside
+        className="petui-drawer"
+        style={{ width }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <div className="petui-drawer__head">
+          <span className="petui-drawer__title">{title}</span>
+          <IconButton label="关闭" size="sm" onClick={onClose}>
+            ×
+          </IconButton>
+        </div>
+        <div className="petui-drawer__body">{children}</div>
+        {footer !== undefined && <div className="petui-drawer__foot">{footer}</div>}
+      </aside>
     </div>
   )
 }

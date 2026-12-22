@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createAvatarRuntime, DEFAULT_AVATAR_SIZE, type AvatarRuntime } from './avatar/runtime'
 import type { AvatarAction } from './avatar/types'
 import {
@@ -334,6 +334,17 @@ export function App() {
   const bubbleAbove = bubble !== null && bubble.offset.y + bubble.size.height <= layout.petOffset.y
   const menu = layout.overlay !== null && layout.overlay.kind === 'menu' ? layout.overlay : null
 
+  const commandGroups = useMemo(() => {
+    const groups: Array<{ key: string; items: MenuCommand[] }> = []
+    for (const cmd of commands) {
+      const key = cmd.group ?? ''
+      const existing = groups.find((group) => group.key === key)
+      if (existing === undefined) groups.push({ key, items: [cmd] })
+      else existing.items.push(cmd)
+    }
+    return groups
+  }, [commands])
+
   return (
     <div className="pet-root">
       <div
@@ -380,18 +391,24 @@ export function App() {
               <span className="pet-menu__label">暂无插件命令</span>
             </div>
           ) : (
-            commands.map((cmd) => (
-              <button
-                key={cmd.id}
-                type="button"
-                className="pet-menu__item"
-                role="menuitem"
-                onClick={() => window.petHost.runCommand(cmd.id)}
-              >
-                <span className="pet-menu__icon" aria-hidden="true" data-icon={cmd.icon} />
-                <span className="pet-menu__label">{cmd.label}</span>
-              </button>
-            ))
+            commandGroups.map((group, groupIndex) =>
+              group.items.map((cmd, itemIndex) => (
+                <button
+                  key={cmd.id}
+                  type="button"
+                  className={
+                    groupIndex > 0 && itemIndex === 0
+                      ? 'pet-menu__item pet-menu__item--group-start'
+                      : 'pet-menu__item'
+                  }
+                  role="menuitem"
+                  onClick={() => window.petHost.runCommand(cmd.id)}
+                >
+                  <span className="pet-menu__icon" aria-hidden="true" data-icon={cmd.icon} />
+                  <span className="pet-menu__label">{cmd.label}</span>
+                </button>
+              )),
+            )
           )}
           <div className="pet-menu__divider" role="separator" />
           <button
@@ -414,7 +431,7 @@ export function App() {
           </button>
           <button
             type="button"
-            className="pet-menu__item"
+            className="pet-menu__item pet-menu__item--danger"
             role="menuitem"
             onClick={() => window.petHost.menuAction('quit')}
           >

@@ -1,0 +1,1181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PetHub 界面重设计方案 · 预览</title>
+<style>
+  :root {
+    --accent: #6c5ce7;
+    --accent-strong: #423d93;
+    --accent-soft: #d9d2fc;
+    --ink: #3b3670;
+    --ink-soft: #8a86a8;
+    --ink-muted: #6e6a8f;
+    --danger: #c0473f;
+    --danger-soft: #f7e4e2;
+    --success: #1c7c46;
+    --success-soft: #e5f6ec;
+    --info: #3556b8;
+    --info-soft: #eef3ff;
+    --warn: #8a5a12;
+    --warn-soft: #fdf3e0;
+    --surface: #ffffff;
+    --surface-alt: #f6f5fc;
+    --line: #e2e0f2;
+    --line-strong: #2e2a5a;
+    --radius: 16px;
+    --radius-sm: 8px;
+    --shadow: 0 4px 14px rgba(46, 42, 90, 0.22);
+    --shadow-pop: 0 12px 32px rgba(46, 42, 90, 0.28);
+    --focus-ring: 0 0 0 3px rgba(108, 92, 231, 0.28);
+    --font-ui: 500 13px/1.5 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+    --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --font-pixel: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background:
+      radial-gradient(circle at 1px 1px, rgba(108, 92, 231, 0.10) 1px, transparent 0) 0 0 / 22px 22px,
+      var(--surface-alt);
+    color: var(--ink);
+    font: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .board { max-width: 1120px; margin: 0 auto; padding: 36px 24px 96px; }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    position: relative;
+    overflow: hidden;
+    padding: 38px 40px;
+    border-radius: 24px;
+    background:
+      radial-gradient(circle at 86% 12%, rgba(217, 210, 252, 0.34), transparent 42%),
+      linear-gradient(135deg, #2e2a5a 0%, #423d93 58%, #6c5ce7 100%);
+    color: #fff;
+    box-shadow: var(--shadow-pop);
+  }
+  .hero::after {
+    content: "";
+    position: absolute;
+    right: -60px;
+    bottom: -90px;
+    width: 300px;
+    height: 300px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 0 0 34px rgba(255, 255, 255, 0.05), 0 0 0 68px rgba(255, 255, 255, 0.03);
+  }
+  .hero__eyebrow {
+    font: 600 11px/1 var(--font-mono);
+    letter-spacing: 0.18em;
+    color: var(--accent-soft);
+    text-transform: uppercase;
+  }
+  .hero h1 { margin: 14px 0 10px; font-size: 32px; line-height: 1.2; letter-spacing: 0.01em; }
+  .hero p { margin: 0; max-width: 640px; font-size: 14px; line-height: 1.7; color: #e9e6ff; }
+  .hero__chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; position: relative; z-index: 1; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    font-size: 11px; color: #fff;
+  }
+  .chip b { font-family: var(--font-mono); font-weight: 600; color: var(--accent-soft); }
+
+  /* ---------- Sections ---------- */
+  section { margin-top: 48px; }
+  .section-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+  .section-num {
+    font: 700 12px/1 var(--font-mono);
+    color: var(--accent-strong);
+    background: var(--accent-soft);
+    padding: 5px 8px;
+    border-radius: 6px;
+  }
+  .section-head h2 { margin: 0; font-size: 20px; letter-spacing: 0.01em; }
+  .section-head .sub { color: var(--ink-muted); font-size: 12px; }
+
+  .card {
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 14px;
+  }
+  .card__title {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink-muted);
+  }
+  .card__body { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+
+  .principle { background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius-sm); padding: 16px; }
+  .principle__no { font: 700 11px/1 var(--font-mono); color: var(--accent); letter-spacing: 0.1em; }
+  .principle h3 { margin: 10px 0 6px; font-size: 14px; }
+  .principle p { margin: 0; font-size: 12px; line-height: 1.65; color: var(--ink-muted); }
+
+  /* ---------- Palette ---------- */
+  .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .swatch { display: flex; align-items: center; gap: 10px; padding: 10px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 10px; }
+  .swatch__color { width: 42px; height: 42px; flex: none; border-radius: 8px; border: 1.5px solid rgba(46, 42, 90, 0.18); }
+  .swatch__name { font-size: 12px; font-weight: 600; }
+  .swatch__hex { font: 400 11px/1.4 var(--font-mono); color: var(--ink-muted); }
+  .swatch__use { font-size: 10px; color: var(--ink-soft); }
+
+  /* ---------- Type / spacing ---------- */
+  .type-row { display: flex; align-items: baseline; gap: 16px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  .type-row:last-child { border-bottom: 0; }
+  .type-row .meta { width: 120px; flex: none; font: 400 11px/1.4 var(--font-mono); color: var(--ink-muted); }
+  .type-display { font-size: 28px; font-weight: 700; }
+  .type-title { font-size: 19px; font-weight: 700; }
+  .type-section { font-size: 14px; font-weight: 600; }
+  .type-body { font-size: 13px; }
+  .type-label { font-size: 12px; font-weight: 600; }
+  .type-caption { font-size: 11px; color: var(--ink-muted); }
+  .type-mono { font: 400 12px/1.5 var(--font-mono); }
+  .type-pixel { font: 600 14px/1 var(--font-pixel); letter-spacing: 0.08em; }
+
+  .scale-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .scale-row .meta { width: 120px; flex: none; font: 400 11px/1.4 var(--font-mono); color: var(--ink-muted); }
+  .scale-bar { height: 10px; border-radius: 4px; background: var(--accent); opacity: 0.75; }
+
+  /* ---------- Components ---------- */
+  .comp-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .demo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border: 0; border-radius: 8px; font: var(--font-ui); cursor: pointer;
+    padding: 7px 14px; transition: filter 0.12s ease;
+  }
+  .btn--sm { padding: 4px 10px; font-size: 12px; }
+  .btn--primary { background: var(--accent); color: #fff; }
+  .btn--soft { background: var(--accent-soft); color: var(--accent-strong); }
+  .btn--ghost { background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
+  .btn--danger { background: var(--danger-soft); color: var(--danger); }
+  .btn--disabled { opacity: 0.5; cursor: default; }
+  .btn--icon { width: 32px; height: 32px; padding: 0; border-radius: 8px; background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
+
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field__label { font-size: 12px; font-weight: 600; }
+  .field__hint { font-size: 11px; color: var(--ink-muted); }
+  .input, .select, .textarea {
+    width: 100%; padding: 7px 10px; background: var(--surface); color: var(--ink);
+    border: 1.5px solid var(--line); border-radius: 8px; font: var(--font-ui);
+  }
+  .input--focus { border-color: var(--accent); box-shadow: var(--focus-ring); outline: none; }
+  .input--error { border-color: var(--danger); }
+  .field__error { font-size: 11px; color: var(--danger); }
+  .textarea { min-height: 84px; font: 400 12px/1.55 var(--font-mono); resize: vertical; }
+  .input--mono { font: 400 12px/1.5 var(--font-mono); }
+
+  .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; }
+  .switch__track { position: relative; width: 34px; height: 20px; border-radius: 10px; background: var(--line); }
+  .switch__track::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(46, 42, 90, 0.35); transition: transform 0.15s ease;
+  }
+  .switch--on .switch__track { background: var(--accent); }
+  .switch--on .switch__track::after { transform: translateX(14px); }
+  .switch--off .switch__track::after { transform: translateX(0); }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 20px; padding: 0 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; white-space: nowrap;
+  }
+  .badge__dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .badge--success { background: var(--success-soft); color: var(--success); }
+  .badge--info { background: var(--info-soft); color: var(--info); }
+  .badge--warn { background: var(--warn-soft); color: var(--warn); }
+  .badge--danger { background: var(--danger-soft); color: var(--danger); }
+  .badge--neutral { background: var(--surface-alt); color: var(--ink-muted); border: 1px solid var(--line); }
+  .badge--perm { background: var(--surface); color: var(--accent-strong); border: 1px solid var(--accent-soft); font-family: var(--font-mono); font-weight: 500; }
+
+  .seg { display: flex; gap: 3px; padding: 3px; background: var(--surface-alt); border: 1.5px solid var(--line); border-radius: 8px; }
+  .seg__item { flex: 1; padding: 5px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-muted); font: var(--font-ui); font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .seg__item--active { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(46, 42, 90, 0.16); }
+
+  .key { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--surface); font: 600 10px/1 var(--font-mono); color: var(--ink-muted); }
+
+  .progress { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .progress__bar { width: 58%; height: 100%; border-radius: 3px; background: var(--accent); }
+
+  .toast-demo { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 10px; background: var(--line-strong); color: #fff; font-size: 12px; box-shadow: var(--shadow); }
+  .toast-demo .dot { width: 6px; height: 6px; border-radius: 50%; background: #6fe0a3; }
+
+  .empty-demo { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 10px; text-align: center; border: 1.5px dashed var(--line); border-radius: 8px; }
+  .empty-demo__art { width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, var(--accent-soft), #fff); border: 1.5px solid var(--accent); display: flex; align-items: center; justify-content: center; color: var(--accent-strong); font: 700 14px/1 var(--font-mono); }
+  .empty-demo__title { font-size: 13px; font-weight: 600; }
+  .empty-demo__desc { font-size: 11px; color: var(--ink-muted); }
+
+  /* ---------- Screens ---------- */
+  .screen-switch { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .screen-btn {
+    padding: 8px 14px; border-radius: 10px; border: 1.5px solid var(--line);
+    background: var(--surface); color: var(--ink-muted); font: 600 12px/1 var(--font-ui); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .screen-btn .idx { font: 600 10px/1 var(--font-mono); color: var(--ink-soft); }
+  .screen-btn.is-active { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: var(--focus-ring); }
+  .screen-btn.is-active .idx { color: var(--accent-soft); }
+
+  .stage {
+    display: flex; justify-content: center; align-items: flex-start;
+    padding: 28px 20px; border-radius: var(--radius);
+    background:
+      radial-gradient(circle at 1px 1px, rgba(108, 92, 231, 0.12) 1px, transparent 0) 0 0 / 18px 18px,
+      #eceaf7;
+    border: 1.5px solid var(--line);
+    min-height: 780px;
+  }
+  .screen { display: none; width: 100%; justify-content: center; }
+  .screen.is-active { display: flex; }
+
+  .win {
+    position: relative; display: flex; flex-direction: column; overflow: hidden;
+    width: 520px; max-width: 100%; height: 740px;
+    background: var(--surface);
+    border: 2px solid var(--line-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .win--wide { width: 680px; }
+  .win__bar {
+    display: flex; align-items: flex-end; gap: 4px; flex: none; height: 48px;
+    padding: 8px 8px 0 10px; background: var(--accent-soft); border-bottom: 1px solid var(--line);
+  }
+  .tabs { display: flex; align-items: flex-end; gap: 4px; flex: 1; min-width: 0; height: 100%; overflow: hidden; }
+  .tab {
+    display: flex; align-items: center; gap: 6px; flex: none; max-width: 150px; height: 34px;
+    padding: 0 8px 0 12px; border-radius: 8px 8px 0 0; color: var(--ink-muted); font-size: 12px;
+  }
+  .tab__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab--active { background: var(--surface); color: var(--ink); font-weight: 600; }
+  .tab__x { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 5px; font-size: 13px; color: inherit; opacity: 0.65; }
+  .win__more, .win__close {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: 28px; height: 28px; margin-bottom: 5px; border: 0; border-radius: 8px;
+    background: transparent; color: var(--ink); font-size: 16px; cursor: pointer;
+  }
+  .win__close { margin-left: 2px; }
+  .win__body {
+    flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px;
+    padding: 14px 16px; background: var(--surface-alt);
+  }
+  .win__foot {
+    flex: none; display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 14px;
+    background: var(--surface); border-top: 1px solid var(--line);
+    font-size: 11px; color: var(--ink-muted);
+  }
+  .win__foot .spacer { flex: 1; }
+
+  .pcard { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 8px; }
+  .pcard__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .pcard__title { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink-muted); }
+
+  .addr { display: flex; align-items: stretch; gap: 6px; }
+  .method {
+    display: inline-flex; align-items: center; justify-content: center; flex: none; width: 86px;
+    border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface);
+    font: 700 11px/1 var(--font-mono); letter-spacing: 0.04em; color: var(--ink);
+  }
+  .method--get { color: var(--success); background: var(--success-soft); border-color: transparent; }
+  .method--post { color: var(--accent-strong); background: var(--accent-soft); border-color: transparent; }
+  .method--put { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+  .method--del { color: var(--danger); background: var(--danger-soft); border-color: transparent; }
+
+  .hint { font-size: 11px; color: var(--ink-muted); }
+  .hint--mono { font-family: var(--font-mono); }
+
+  .code {
+    display: flex; gap: 0; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface);
+    font: 400 12px/1.6 var(--font-mono); overflow: hidden;
+  }
+  .code__nums {
+    flex: none; width: 30px; padding: 8px 6px 8px 0; text-align: right; color: var(--ink-soft);
+    background: var(--surface-alt); border-right: 1px solid var(--line); user-select: none;
+  }
+  .code__pre { margin: 0; padding: 8px 10px; flex: 1; overflow: auto; white-space: pre; color: var(--ink); }
+  .tok-key { color: var(--accent-strong); }
+  .tok-str { color: var(--success); }
+  .tok-num { color: var(--warn); }
+
+  .status-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .meta { font-size: 11px; color: var(--ink-muted); }
+  .spacer { flex: 1; }
+
+  /* chain */
+  .chain { display: grid; grid-template-columns: 158px 1fr; gap: 10px; align-items: start; }
+  .stepper { display: flex; flex-direction: column; gap: 0; padding: 12px 10px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 8px; }
+  .step { position: relative; display: flex; gap: 8px; padding: 0 0 16px; cursor: pointer; }
+  .step:last-child { padding-bottom: 0; }
+  .step::before { content: ""; position: absolute; left: 8px; top: 18px; bottom: 0; width: 1.5px; background: var(--line); }
+  .step:last-child::before { display: none; }
+  .step__dot {
+    position: relative; z-index: 1; flex: none; width: 17px; height: 17px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font: 700 9px/1 var(--font-mono);
+    background: var(--surface); border: 1.5px solid var(--line); color: var(--ink-soft);
+  }
+  .step--done .step__dot { background: var(--success); border-color: var(--success); color: #fff; }
+  .step--running .step__dot { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 0 0 3px rgba(108, 92, 231, 0.22); }
+  .step--error .step__dot { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .step--skipped .step__dot { background: var(--surface-alt); color: var(--ink-soft); }
+  .step__main { min-width: 0; flex: 1; }
+  .step__name { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step__meta { font: 400 10px/1.5 var(--font-mono); color: var(--ink-muted); }
+  .step--skipped .step__name { color: var(--ink-soft); font-weight: 500; }
+  .step--active { background: var(--accent-soft); margin: -4px -4px 12px; padding: 4px 4px 12px; border-radius: 8px; }
+  .step--active::before { left: 12px; }
+
+  .var-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .var-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; background: var(--surface-alt); border: 1px solid var(--line); font: 400 11px/1.3 var(--font-mono); color: var(--ink-muted); }
+  .var-chip b { color: var(--accent-strong); font-weight: 600; }
+  .var-chip span { color: var(--success); }
+
+  /* manager */
+  .manager { position: relative; height: 100%; min-height: 0; }
+  .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .search { position: relative; flex: 1; min-width: 150px; }
+  .search .input { padding-left: 28px; }
+  .search__icon { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); width: 13px; height: 13px; color: var(--ink-soft); }
+  .filters { display: flex; gap: 4px; flex-wrap: wrap; }
+  .filter { padding: 4px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 11px; color: var(--ink-muted); white-space: nowrap; }
+  .filter--active { background: var(--accent-soft); border-color: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+
+  .plugin-list { display: flex; flex-direction: column; gap: 8px; }
+  .plugin { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 8px; }
+  .plugin--error { border-color: #ecc7c3; background: #fffafa; box-shadow: inset 2px 0 0 var(--danger); }
+  .plugin__icon { flex: none; width: 32px; height: 32px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-strong); display: flex; align-items: center; justify-content: center; font: 700 12px/1 var(--font-mono); }
+  .plugin--error .plugin__icon { background: var(--danger-soft); color: var(--danger); }
+  .plugin__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .plugin__row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .plugin__name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plugin__ver { font: 600 10px/1 var(--font-pixel); letter-spacing: 0.06em; color: var(--ink-muted); }
+  .plugin__meta { display: flex; align-items: center; gap: 6px; min-width: 0; font: 400 11px/1.3 var(--font-mono); color: var(--ink-muted); }
+  .plugin__id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plugin__err { font-size: 11px; color: var(--danger); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plugin__actions { flex: none; display: flex; align-items: center; gap: 6px; }
+
+  .drawer-shade { position: absolute; inset: 0; background: rgba(46, 42, 90, 0.24); opacity: 0; pointer-events: none; transition: opacity 0.18s ease; }
+  .drawer {
+    position: absolute; top: 0; right: 0; bottom: 0; width: 296px; max-width: 88%;
+    display: flex; flex-direction: column; background: var(--surface);
+    border-left: 1.5px solid var(--line); box-shadow: var(--shadow-pop);
+    transform: translateX(102%); transition: transform 0.2s ease-out;
+  }
+  .manager.is-drawer-open .drawer-shade { opacity: 1; pointer-events: auto; }
+  .manager.is-drawer-open .drawer { transform: translateX(0); }
+  .drawer__head { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 8px; }
+  .drawer__title { font-size: 15px; font-weight: 700; }
+  .drawer__body { flex: 1; min-height: 0; overflow: auto; padding: 4px 14px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .drawer__foot { flex: none; display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--surface); }
+  .tpl { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .tpl--active { border-color: var(--accent); background: #fbfaff; box-shadow: var(--focus-ring); }
+  .tpl__icon { flex: none; width: 30px; height: 30px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-strong); display: flex; align-items: center; justify-content: center; font: 700 11px/1 var(--font-mono); }
+  .tpl__name { font-size: 12px; font-weight: 600; }
+  .tpl__desc { font-size: 11px; color: var(--ink-muted); line-height: 1.5; margin-top: 2px; }
+  .tpl__tags { display: flex; gap: 4px; margin-top: 6px; }
+  .mini-tag { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--line); color: var(--ink-muted); }
+
+  /* palette screen */
+  .desktop {
+    position: relative; width: 680px; max-width: 100%; height: 540px; border-radius: var(--radius);
+    border: 1.5px solid var(--line);
+    background:
+      radial-gradient(circle at 1px 1px, rgba(108, 92, 231, 0.16) 1px, transparent 0) 0 0 / 20px 20px,
+      linear-gradient(160deg, #f6f5fc 0%, #e7e3fb 100%);
+    overflow: hidden;
+  }
+  .pet-blob {
+    position: absolute; right: 26px; bottom: 24px; width: 60px; height: 60px; border-radius: 20px;
+    background: linear-gradient(145deg, #fff, var(--accent-soft));
+    border: 2px solid var(--line-strong); box-shadow: var(--shadow);
+    display: flex; align-items: center; justify-content: center; gap: 9px;
+  }
+  .pet-blob::before, .pet-blob::after { content: ""; width: 6px; height: 9px; border-radius: 3px; background: var(--line-strong); }
+  .pet-blob__label { position: absolute; top: -22px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--ink-muted); white-space: nowrap; }
+  .palette {
+    position: absolute; left: 50%; top: 64px; transform: translateX(-50%);
+    width: 460px; max-width: calc(100% - 32px); overflow: hidden;
+    background: var(--surface); border: 2px solid var(--line-strong); border-radius: var(--radius);
+    box-shadow: var(--shadow-pop);
+  }
+  .palette__search { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .palette__search .query { flex: 1; font-size: 14px; font-weight: 500; }
+  .palette__search .query b { color: var(--accent-strong); }
+  .palette__list { padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+  .palette__group { padding: 8px 8px 4px; font-size: 10px; font-weight: 600; letter-spacing: 0.08em; color: var(--ink-soft); }
+  .palette__item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; }
+  .palette__item--active { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+  .palette__ico { flex: none; width: 22px; height: 22px; border-radius: 6px; background: var(--surface); border: 1.5px solid var(--line); display: flex; align-items: center; justify-content: center; font: 700 9px/1 var(--font-mono); color: var(--accent-strong); }
+  .palette__label { font-size: 13px; font-weight: 600; }
+  .palette__src { font-size: 11px; color: var(--ink-muted); margin-left: auto; }
+  .palette__foot { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--surface-alt); font-size: 11px; color: var(--ink-muted); }
+  .palette__foot .spacer { flex: 1; }
+
+  /* interaction / roadmap */
+  table.spec { width: 100%; border-collapse: collapse; background: var(--surface); border: 1.5px solid var(--line); border-radius: 8px; overflow: hidden; }
+  table.spec th, table.spec td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 12px; vertical-align: top; }
+  table.spec th { background: var(--surface-alt); font-weight: 600; color: var(--ink-muted); font-size: 11px; letter-spacing: 0.04em; }
+  table.spec tr:last-child td { border-bottom: 0; }
+  table.spec td:first-child { white-space: nowrap; }
+
+  .roadmap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .phase { padding: 14px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 8px; }
+  .phase__tag { display: inline-flex; padding: 3px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-strong); font: 700 10px/1 var(--font-mono); letter-spacing: 0.08em; }
+  .phase h3 { margin: 10px 0 6px; font-size: 13px; }
+  .phase p { margin: 0; font-size: 12px; line-height: 1.6; color: var(--ink-muted); }
+  .phase__check { margin-top: 8px; font-size: 11px; color: var(--ink-muted); }
+
+  .note { margin-top: 14px; padding: 12px 14px; border-radius: 8px; background: var(--info-soft); border: 1px solid #cdd9f5; color: var(--info); font-size: 12px; line-height: 1.6; }
+
+  @media (max-width: 900px) {
+    .grid-4, .swatches { grid-template-columns: repeat(2, 1fr); }
+    .grid-3, .roadmap { grid-template-columns: repeat(2, 1fr); }
+    .comp-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .board { padding: 20px 14px 60px; }
+    .hero { padding: 26px 22px; }
+    .hero h1 { font-size: 24px; }
+    .grid-4, .grid-3, .grid-2, .swatches, .roadmap { grid-template-columns: 1fr; }
+    .chain { grid-template-columns: 1fr; }
+    .win { height: auto; min-height: 540px; }
+    .win__body { max-height: 520px; }
+  }
+</style>
+</head>
+<body>
+<div class="board">
+
+  <!-- ============ HERO ============ -->
+  <header class="hero">
+    <div class="hero__eyebrow">PETHUB · UI DESIGN PROPOSAL · v1</div>
+    <h1>界面重设计方案</h1>
+    <p>沿用现有蓝紫配色与轻极客气质，重构工作台的层级、节奏与操作习惯：一个主操作、清晰的状态反馈、窄面板友好的单列布局，让面板窗、插件管理器、HTTP 客户端与命令面板像同一套工具。</p>
+    <div class="hero__chips">
+      <span class="chip">主色 <b>#6c5ce7</b></span>
+      <span class="chip">描边 <b>#2e2a5a</b></span>
+      <span class="chip">浅底 <b>#f6f5fc</b></span>
+      <span class="chip">4 个核心界面</span>
+      <span class="chip">6 个实施阶段</span>
+    </div>
+  </header>
+
+  <!-- ============ 01 设计原则 ============ -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">01</span>
+      <h2>设计原则</h2>
+      <span class="sub">不改视觉基因，只重构层级与习惯</span>
+    </div>
+    <div class="grid-4">
+      <div class="principle">
+        <div class="principle__no">P1</div>
+        <h3>一屏一个主操作</h3>
+        <p>每个界面只保留一个实心主按钮（发送 / 运行链 / 创建并加载），其余降级为 soft 或 ghost，减少选择成本与误点。</p>
+      </div>
+      <div class="principle">
+        <div class="principle__no">P2</div>
+        <h3>数据用等宽</h3>
+        <p>URL、JSON、Header、插件 id 统一等宽字体；标题和标签用无衬线；数字徽标保留点阵字，延续极客识别度。</p>
+      </div>
+      <div class="principle">
+        <div class="principle__no">P3</div>
+        <h3>状态永远可见</h3>
+        <p>加载、空、错误、成功都有明确落点；结果用 toast，字段错误就地提示，长错误可展开堆栈，不吞消息。</p>
+      </div>
+      <div class="principle">
+        <div class="principle__no">P4</div>
+        <h3>窄面板优先</h3>
+        <p>面板宽 360–720px：纵向单列、卡片分组；横向只放「方法 + 地址」这类强关联组合，不堆宽表格。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 02 色彩 ============ -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">02</span>
+      <h2>色彩系统</h2>
+      <span class="sub">保留全部现有 token，仅从现有插件里提炼语义色</span>
+    </div>
+    <div class="swatches">
+      <div class="swatch"><div class="swatch__color" style="background:#6c5ce7"></div><div><div class="swatch__name">accent</div><div class="swatch__hex">#6c5ce7</div><div class="swatch__use">主操作 / 焦点 / 选中</div></div></div>
+      <div class="swatch"><div class="swatch__color" style="background:#423d93"></div><div><div class="swatch__name">accent-strong</div><div class="swatch__hex">#423d93</div><div class="swatch__use">强调文字 / soft 按钮</div></div></div>
+      <div class="swatch"><div class="swatch__color" style="background:#d9d2fc"></div><div><div class="swatch__name">accent-soft</div><div class="swatch__hex">#d9d2fc</div><div class="swatch__use">hover / 选中底 / 标签栏</div></div></div>
+      <div class="swatch"><div class="swatch__color" style="background:#3b3670"></div><div><div class="swatch__name">ink</div><div class="swatch__hex">#3b3670</div><div class="swatch__use">正文 / 标题</div></div></div>
+      <div class="swatch"><div class="swatch__color" style="background:#8a86a8"></div><div><div class="swatch__name">ink-soft</div><div class="swatch__hex">#8a86a8</div><div class="swatch__use">装饰性次要文字</div></div></div>
+      <div class="swatch"><div class="swatch__color" style="background:#6e6a8f"></div><div><div class="swatch__name">ink-muted（新）</div><div class="swatch__hex">#6e6a8f</div><div class="swatch__use">11–12px 说明文字 · 对比度 4.6:1</div></div></div>
+      <div class="swatch"><div class="swatch__color" style="background:#2e2a5a"></div><div><div class="swatch__name">line-strong</div><div class="swatch__hex">#2e2a5a</div><div class="swatch__use">浮窗外框 / 气泡 / 菜单</div></div></div>
+      <div class="swatch"><div class="swatch__color" style="background:#e2e0f2"></div><div><div class="swatch__name">line</div><div class="swatch__hex">#e2e0f2</div><div class="swatch__use">分隔线 / 输入边框</div></div></div>
+      <div class="swatch"><div class="swatch__color" style="background:#f6f5fc"></div><div><div class="swatch__name">surface-alt</div><div class="swatch__hex">#f6f5fc</div><div class="swatch__use">页面底 / 分组底</div></div></div>
+      <div class="swatch"><div class="swatch__color" style="background:#ffffff"></div><div><div class="swatch__name">surface</div><div class="swatch__hex">#ffffff</div><div class="swatch__use">卡片 / 输入 / 浮层</div></div></div>
+      <div class="swatch"><div class="swatch__color" style="background:#1c7c46"></div><div><div class="swatch__name">success（新）</div><div class="swatch__hex">#1c7c46 / #e5f6ec</div><div class="swatch__use">2xx / 已启用 / 完成</div></div></div>
+      <div class="swatch"><div class="swatch__color" style="background:#3556b8"></div><div><div class="swatch__name">info（新）</div><div class="swatch__hex">#3556b8 / #eef3ff</div><div class="swatch__use">3xx / 提示</div></div></div>
+      <div class="swatch"><div class="swatch__color" style="background:#8a5a12"></div><div><div class="swatch__name">warn（新）</div><div class="swatch__hex">#8a5a12 / #fdf3e0</div><div class="swatch__use">4xx / 警告</div></div></div>
+      <div class="swatch"><div class="swatch__color" style="background:#c0473f"></div><div><div class="swatch__name">danger</div><div class="swatch__hex">#c0473f / #f7e4e2</div><div class="swatch__use">5xx / 错误 / 危险操作</div></div></div>
+    </div>
+    <div class="note">规则：大面积底色只用 surface / surface-alt / accent-soft；状态色只出现在徽标、圆点、极浅底和 2px 提示条上；深紫描边只给「浮在桌面上的容器」。</div>
+  </section>
+
+  <!-- ============ 03 字阶与间距 ============ -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">03</span>
+      <h2>字阶 · 间距 · 层次</h2>
+      <span class="sub">标题无衬线，数据等宽，数字点阵</span>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card__title">字阶</div>
+        <div class="card__body">
+          <div class="type-row"><span class="meta">Display / 28 / 700</span><span class="type-display">128 ms</span></div>
+          <div class="type-row"><span class="meta">Title / 19 / 700</span><span class="type-title">插件管理器</span></div>
+          <div class="type-row"><span class="meta">Section / 14 / 600</span><span class="type-section">请求与响应</span></div>
+          <div class="type-row"><span class="meta">Body / 13 / 500</span><span class="type-body">发送请求并查看响应</span></div>
+          <div class="type-row"><span class="meta">Label / 12 / 600</span><span class="type-label">Headers（2）</span></div>
+          <div class="type-row"><span class="meta">Caption / 11 / 500</span><span class="type-caption">填写内容会记在本地插件存储里</span></div>
+          <div class="type-row"><span class="meta">Mono / 12 / 400</span><span class="type-mono">GET https://api.example.com/todos/1</span></div>
+          <div class="type-row"><span class="meta">Pixel / 点阵</span><span class="type-pixel">v0.1.0 · 128 MS</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card__title">间距阶梯（4 / 8 / 12 / 16 / 24）</div>
+        <div class="card__body">
+          <div class="scale-row"><span class="meta">4 · 图标与文字</span><span class="scale-bar" style="width:4px"></span></div>
+          <div class="scale-row"><span class="meta">8 · 行内控件间距</span><span class="scale-bar" style="width:8px"></span></div>
+          <div class="scale-row"><span class="meta">12 · 卡片内边距 / 卡片间距</span><span class="scale-bar" style="width:12px"></span></div>
+          <div class="scale-row"><span class="meta">16 · 内容区边距</span><span class="scale-bar" style="width:16px"></span></div>
+          <div class="scale-row"><span class="meta">24 · 区块间距</span><span class="scale-bar" style="width:24px"></span></div>
+          <div class="demo-row" style="margin-top:8px">
+            <span class="badge badge--neutral">圆角 8 · 卡片/输入</span>
+            <span class="badge badge--neutral">圆角 16 · 外框</span>
+            <span class="badge badge--neutral">焦点环 3px · 28% 紫</span>
+          </div>
+          <div class="hint">阴影三层：卡片无阴影靠 1.5px 描边；浮窗用现有 <span class="hint--mono">--pet-shadow</span>；抽屉/命令面板用新增 <span class="hint--mono">--pet-shadow-pop</span>。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 04 组件 ============ -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">04</span>
+      <h2>基础组件</h2>
+      <span class="sub">@pet/ui 增量：Badge / IconButton / SegmentedControl / Drawer / CodeBlock / Stepper / KeyHint</span>
+    </div>
+    <div class="comp-grid">
+      <div class="card">
+        <div class="card__title">按钮</div>
+        <div class="card__body">
+          <div class="demo-row">
+            <button class="btn btn--primary">发送</button>
+            <button class="btn btn--soft">美化 JSON</button>
+            <button class="btn btn--ghost">清空</button>
+            <button class="btn btn--danger">删除</button>
+            <button class="btn btn--primary btn--disabled">创建中…</button>
+          </div>
+          <div class="demo-row">
+            <button class="btn btn--soft btn--sm">加一步</button>
+            <button class="btn btn--ghost btn--sm">查看日志</button>
+            <button class="btn btn--icon" title="打开目录" aria-label="打开目录">⌂</button>
+            <button class="btn btn--icon" title="复制" aria-label="复制">⧉</button>
+            <span class="hint">图标按钮 28 视觉 / 32 热区，必须带 title 与 aria-label</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card__title">表单</div>
+        <div class="card__body">
+          <div class="field">
+            <span class="field__label">插件 id</span>
+            <input class="input input--mono input--focus" value="my-tool" aria-label="演示输入框" />
+            <span class="field__hint">小写字母、数字和连字符，以字母或数字开头</span>
+          </div>
+          <div class="field">
+            <span class="field__label">步骤名</span>
+            <input class="input input--error" value="prev" aria-label="错误态输入框" />
+            <span class="field__error">步骤名 prev 是上一步的内置别名，请换一个</span>
+          </div>
+          <div class="demo-row">
+            <select class="select" style="width:110px" aria-label="演示下拉框"><option>GET</option><option>POST</option></select>
+            <label class="switch switch--on"><span class="switch__track"></span>记住填写</label>
+            <label class="switch switch--off"><span class="switch__track"></span>出错即停</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card__title">徽标与分段控件</div>
+        <div class="card__body">
+          <div class="demo-row">
+            <span class="badge badge--success"><span class="badge__dot"></span>已启用</span>
+            <span class="badge badge--neutral"><span class="badge__dot"></span>已禁用</span>
+            <span class="badge badge--danger"><span class="badge__dot"></span>加载失败</span>
+            <span class="badge badge--success">200 OK</span>
+            <span class="badge badge--info">302</span>
+            <span class="badge badge--warn">404</span>
+            <span class="badge badge--danger">500</span>
+            <span class="badge badge--perm">management</span>
+            <span class="badge badge--perm">network.any</span>
+          </div>
+          <div class="seg" style="max-width:260px">
+            <button class="seg__item">单请求</button>
+            <button class="seg__item seg__item--active">链式请求</button>
+          </div>
+          <div class="seg" style="max-width:320px">
+            <button class="seg__item seg__item--active">全部 9</button>
+            <button class="seg__item">已启用 8</button>
+            <button class="seg__item">已禁用 1</button>
+            <button class="seg__item">出错 0</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card__title">反馈：进度 / Toast / 空状态 / 快捷键</div>
+        <div class="card__body">
+          <div class="demo-row" style="width:100%">
+            <div class="progress"><div class="progress__bar"></div></div>
+            <span class="meta">等待响应 · 1.2 s</span>
+          </div>
+          <div class="demo-row">
+            <span class="toast-demo"><span class="dot"></span>已创建并加载 demo-tool</span>
+            <span class="key">Ctrl</span><span class="key">Enter</span><span class="hint">发送 / 运行</span>
+            <span class="key">Esc</span><span class="hint">关闭当前标签</span>
+          </div>
+          <div class="empty-demo">
+            <div class="empty-demo__art">{ }</div>
+            <div class="empty-demo__title">还没有插件</div>
+            <div class="empty-demo__desc">从模板创建一个，或从文件夹安装已有插件</div>
+            <button class="btn btn--primary btn--sm">＋ 添加插件</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 05 核心界面 ============ -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">05</span>
+      <h2>核心界面预览</h2>
+      <span class="sub">点击切换四个界面；均为真实尺寸比例的静态稿</span>
+    </div>
+
+    <div class="screen-switch" role="tablist" aria-label="界面切换">
+      <button class="screen-btn is-active" data-screen-btn="http"><span class="idx">A</span>面板窗 · HTTP 单请求</button>
+      <button class="screen-btn" data-screen-btn="chain"><span class="idx">B</span>HTTP 链式请求</button>
+      <button class="screen-btn" data-screen-btn="manager"><span class="idx">C</span>插件管理器 + 添加抽屉</button>
+      <button class="screen-btn" data-screen-btn="palette"><span class="idx">D</span>命令面板 Ctrl+K</button>
+    </div>
+
+    <div class="stage">
+      <!-- ===== A: HTTP 单请求 ===== -->
+      <div class="screen is-active" data-screen="http">
+        <div class="win">
+          <div class="win__bar">
+            <div class="tabs">
+              <div class="tab tab--active"><span class="tab__name">HTTP 发送</span><span class="tab__x">×</span></div>
+              <div class="tab"><span class="tab__name">插件管理器</span><span class="tab__x">×</span></div>
+              <div class="tab"><span class="tab__name">JSON 美化</span><span class="tab__x">×</span></div>
+            </div>
+            <button class="win__more" title="标签菜单" aria-label="标签菜单">⋯</button>
+            <button class="win__close" title="关闭面板" aria-label="关闭面板">×</button>
+          </div>
+          <div class="win__body">
+            <div class="pcard">
+              <div class="pcard__head">
+                <span class="pcard__title">请求</span>
+                <div class="seg" style="padding:2px">
+                  <button class="seg__item seg__item--active" style="padding:3px 8px;font-size:11px">单请求</button>
+                  <button class="seg__item" style="padding:3px 8px;font-size:11px">链式</button>
+                </div>
+              </div>
+              <div class="addr">
+                <div class="method method--post">POST</div>
+                <input class="input input--mono" value="https://api.example.com/v1/login" aria-label="请求地址" />
+              </div>
+              <div class="seg" style="max-width:230px">
+                <button class="seg__item">Headers（2）</button>
+                <button class="seg__item seg__item--active">Body</button>
+              </div>
+              <textarea class="textarea" rows="4" aria-label="请求体" spellcheck="false">{
+  "username": "pethub",
+  "password": "••••••"
+}</textarea>
+              <div class="demo-row">
+                <button class="btn btn--soft btn--sm">美化 JSON</button>
+                <span class="hint">支持 <span class="hint--mono">{{变量}}</span>，发送后可在链式请求里引用</span>
+              </div>
+              <div class="demo-row">
+                <input class="input" style="width:96px" value="10000" aria-label="超时毫秒" />
+                <label class="switch switch--on"><span class="switch__track"></span>记住填写</label>
+                <span class="spacer"></span>
+                <button class="btn btn--ghost btn--sm">清空</button>
+                <button class="btn btn--primary btn--sm">发送</button>
+              </div>
+            </div>
+
+            <div class="pcard">
+              <div class="status-row">
+                <span class="badge badge--success">200 OK</span>
+                <span class="meta">128 ms · 1.2 KB</span>
+                <span class="spacer"></span>
+                <button class="btn btn--icon" title="复制响应体" aria-label="复制响应体" style="width:28px;height:28px">⧉</button>
+              </div>
+              <div class="seg" style="max-width:240px">
+                <button class="seg__item seg__item--active">响应体</button>
+                <button class="seg__item">响应头（6）</button>
+              </div>
+              <div class="demo-row">
+                <label class="switch switch--on"><span class="switch__track"></span>美化 JSON</label>
+                <span class="spacer"></span>
+                <span class="hint hint--mono">api.example.com</span>
+              </div>
+              <div class="code" aria-label="响应体示例">
+                <div class="code__nums">1<br/>2<br/>3<br/>4<br/>5<br/>6<br/>7</div>
+                <pre class="code__pre">{
+  <span class="tok-key">"ok"</span>: <span class="tok-num">true</span>,
+  <span class="tok-key">"user"</span>: {
+    <span class="tok-key">"id"</span>: <span class="tok-num">42</span>, <span class="tok-key">"name"</span>: <span class="tok-str">"pethub"</span>
+  },
+  <span class="tok-key">"token"</span>: <span class="tok-str">"eyJhbGciOi…"</span>
+}</pre>
+              </div>
+            </div>
+          </div>
+          <div class="win__foot">
+            <span class="key">Ctrl</span><span class="key">Enter</span><span>发送</span>
+            <span class="spacer"></span>
+            <span>已自动保存填写</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== B: 链式请求 ===== -->
+      <div class="screen" data-screen="chain">
+        <div class="win win--wide">
+          <div class="win__bar">
+            <div class="tabs">
+              <div class="tab tab--active"><span class="tab__name">HTTP 发送</span><span class="tab__x">×</span></div>
+              <div class="tab"><span class="tab__name">JSON 美化</span><span class="tab__x">×</span></div>
+            </div>
+            <button class="win__more" title="标签菜单" aria-label="标签菜单">⋯</button>
+            <button class="win__close" title="关闭面板" aria-label="关闭面板">×</button>
+          </div>
+          <div class="win__body">
+            <div class="pcard">
+              <div class="demo-row">
+                <div class="seg" style="padding:2px">
+                  <button class="seg__item" style="padding:3px 10px;font-size:11px">单请求</button>
+                  <button class="seg__item seg__item--active" style="padding:3px 10px;font-size:11px">链式请求</button>
+                </div>
+                <input class="input" style="width:92px" value="10000" aria-label="单步超时" />
+                <label class="switch switch--on"><span class="switch__track"></span>出错即停</label>
+                <span class="spacer"></span>
+                <button class="btn btn--soft btn--sm">＋ 加一步</button>
+                <button class="btn btn--primary btn--sm">运行链</button>
+              </div>
+              <span class="hint">变量写法：<span class="hint--mono">{{步骤名.字段路径}}</span>，例如 <span class="hint--mono">{{login.data.token}}</span>、<span class="hint--mono">{{prev.data[0].id}}</span></span>
+            </div>
+
+            <div class="chain">
+              <div class="stepper" aria-label="步骤时间线">
+                <div class="step step--done">
+                  <div class="step__dot">1</div>
+                  <div class="step__main">
+                    <div class="step__name">登录</div>
+                    <div class="step__meta">200 · 86 ms</div>
+                  </div>
+                </div>
+                <div class="step step--done">
+                  <div class="step__dot">2</div>
+                  <div class="step__main">
+                    <div class="step__name">查询订单</div>
+                    <div class="step__meta">200 · 142 ms</div>
+                  </div>
+                </div>
+                <div class="step step--active step--done">
+                  <div class="step__dot">3</div>
+                  <div class="step__main">
+                    <div class="step__name">创建退款</div>
+                    <div class="step__meta">201 · 95 ms</div>
+                  </div>
+                </div>
+                <div class="step step--skipped">
+                  <div class="step__dot">4</div>
+                  <div class="step__main">
+                    <div class="step__name">通知</div>
+                    <div class="step__meta">待运行</div>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+                <div class="pcard">
+                  <div class="pcard__head">
+                    <span class="pcard__title">步骤 3 · 创建退款</span>
+                    <span class="badge badge--success">201 Created</span>
+                  </div>
+                  <div class="addr">
+                    <div class="method method--post">POST</div>
+                    <input class="input input--mono" value="https://api.example.com/refunds/{{order.id}}" aria-label="步骤地址" />
+                  </div>
+                  <div class="seg" style="max-width:230px">
+                    <button class="seg__item">Headers（1）</button>
+                    <button class="seg__item seg__item--active">Body</button>
+                  </div>
+                  <textarea class="textarea" rows="2" aria-label="步骤请求体" spellcheck="false">{"reason":"{{prev.data.reason}}"}</textarea>
+                </div>
+
+                <div class="pcard">
+                  <div class="pcard__head"><span class="pcard__title">已捕获变量</span><span class="hint">点击复制</span></div>
+                  <div class="var-chips">
+                    <span class="var-chip"><b>login.data.token</b> = <span>"eyJhbGciOi…"</span></span>
+                    <span class="var-chip"><b>order.id</b> = <span>42</span></span>
+                    <span class="var-chip"><b>prev.data.reason</b> = <span>"damaged"</span></span>
+                  </div>
+                  <div class="code" style="margin-top:2px">
+                    <div class="code__nums">1<br/>2<br/>3<br/>4</div>
+                    <pre class="code__pre">{
+  <span class="tok-key">"id"</span>: <span class="tok-num">9001</span>,
+  <span class="tok-key">"status"</span>: <span class="tok-str">"refunding"</span>,
+  <span class="tok-key">"amount"</span>: <span class="tok-num">128</span>
+}</pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="win__foot">
+            <span class="key">Ctrl</span><span class="key">Enter</span><span>运行链</span>
+            <span class="spacer"></span>
+            <span>3 / 4 步完成 · 第 4 步待运行</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== C: 插件管理器 ===== -->
+      <div class="screen" data-screen="manager">
+        <div class="win">
+          <div class="win__bar">
+            <div class="tabs">
+              <div class="tab tab--active"><span class="tab__name">插件管理器</span><span class="tab__x">×</span></div>
+              <div class="tab"><span class="tab__name">HTTP 发送</span><span class="tab__x">×</span></div>
+            </div>
+            <button class="win__more" title="标签菜单" aria-label="标签菜单">⋯</button>
+            <button class="win__close" title="关闭面板" aria-label="关闭面板">×</button>
+          </div>
+          <div class="win__body" style="padding:0;overflow:hidden">
+            <div class="manager is-drawer-open" id="manager">
+              <div style="display:flex;flex-direction:column;gap:10px;height:100%;padding:12px 14px;overflow:auto">
+                <div class="toolbar">
+                  <div class="search">
+                    <svg class="search__icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 14 14"/></svg>
+                    <input class="input" placeholder="搜索插件 / id / 权限" aria-label="搜索插件" />
+                  </div>
+                  <button class="btn btn--primary btn--sm" data-drawer-open>＋ 添加插件</button>
+                </div>
+                <div class="filters">
+                  <span class="filter filter--active">全部 9</span>
+                  <span class="filter">已启用 8</span>
+                  <span class="filter">已禁用 1</span>
+                  <span class="filter">出错 0</span>
+                </div>
+                <div class="plugin-list">
+                  <div class="plugin">
+                    <div class="plugin__icon">PM</div>
+                    <div class="plugin__main">
+                      <div class="plugin__row"><span class="plugin__name">插件管理器</span><span class="plugin__ver">V0.1.0</span><span class="badge badge--success"><span class="badge__dot"></span>已启用</span></div>
+                      <div class="plugin__meta"><span class="plugin__id">plugin-manager</span><span class="badge badge--perm">management</span><span class="badge badge--neutral">内置</span></div>
+                    </div>
+                    <div class="plugin__actions">
+                      <button class="btn btn--icon" title="打开目录" aria-label="打开目录" style="width:28px;height:28px">⌂</button>
+                      <label class="switch switch--on"><span class="switch__track"></span></label>
+                    </div>
+                  </div>
+                  <div class="plugin">
+                    <div class="plugin__icon">HS</div>
+                    <div class="plugin__main">
+                      <div class="plugin__row"><span class="plugin__name">HTTP 发送</span><span class="plugin__ver">V0.1.0</span><span class="badge badge--success"><span class="badge__dot"></span>已启用</span></div>
+                      <div class="plugin__meta"><span class="plugin__id">http-sender</span><span class="badge badge--perm">network.any</span></div>
+                    </div>
+                    <div class="plugin__actions">
+                      <button class="btn btn--icon" title="打开目录" aria-label="打开目录" style="width:28px;height:28px">⌂</button>
+                      <label class="switch switch--on"><span class="switch__track"></span></label>
+                    </div>
+                  </div>
+                  <div class="plugin">
+                    <div class="plugin__icon">JP</div>
+                    <div class="plugin__main">
+                      <div class="plugin__row"><span class="plugin__name">JSON 美化</span><span class="plugin__ver">V0.1.0</span><span class="badge badge--success"><span class="badge__dot"></span>已启用</span></div>
+                      <div class="plugin__meta"><span class="plugin__id">json-pretty</span></div>
+                    </div>
+                    <div class="plugin__actions">
+                      <button class="btn btn--icon" title="打开目录" aria-label="打开目录" style="width:28px;height:28px">⌂</button>
+                      <label class="switch switch--on"><span class="switch__track"></span></label>
+                    </div>
+                  </div>
+                  <div class="plugin plugin--error">
+                    <div class="plugin__icon">!</div>
+                    <div class="plugin__main">
+                      <div class="plugin__row"><span class="plugin__name">坏插件示例</span><span class="badge badge--danger"><span class="badge__dot"></span>加载失败</span></div>
+                      <div class="plugin__err">manifest：plugin.json 校验失败：permissions 缺失</div>
+                    </div>
+                    <div class="plugin__actions">
+                      <button class="btn btn--ghost btn--sm">堆栈</button>
+                      <label class="switch switch--off"><span class="switch__track"></span></label>
+                    </div>
+                  </div>
+                  <div class="plugin">
+                    <div class="plugin__icon">CH</div>
+                    <div class="plugin__main">
+                      <div class="plugin__row"><span class="plugin__name">剪贴板历史</span><span class="plugin__ver">V0.1.0</span><span class="badge badge--neutral"><span class="badge__dot"></span>已禁用</span></div>
+                      <div class="plugin__meta"><span class="plugin__id">clipboard-history</span></div>
+                    </div>
+                    <div class="plugin__actions">
+                      <button class="btn btn--icon" title="打开目录" aria-label="打开目录" style="width:28px;height:28px">⌂</button>
+                      <label class="switch switch--off"><span class="switch__track"></span></label>
+                    </div>
+                  </div>
+                </div>
+                <div class="hint">诊断（1 条错误）默认折叠，点击展开错误堆栈与宿主日志。</div>
+              </div>
+
+              <div class="drawer-shade" data-drawer-close></div>
+              <aside class="drawer" aria-label="添加插件抽屉">
+                <div class="drawer__head">
+                  <span class="drawer__title">添加插件</span>
+                  <button class="btn btn--icon" title="关闭" aria-label="关闭添加插件" data-drawer-close style="width:28px;height:28px">×</button>
+                </div>
+                <div class="drawer__body">
+                  <div class="seg">
+                    <button class="seg__item seg__item--active">模板创建</button>
+                    <button class="seg__item">从文件夹安装</button>
+                  </div>
+                  <div class="tpl tpl--active">
+                    <div class="tpl__icon">01</div>
+                    <div>
+                      <div class="tpl__name">基础面板</div>
+                      <div class="tpl__desc">命令 + 面板 + storage 计数示例，适合最小起点</div>
+                      <div class="tpl__tags"><span class="mini-tag">面板</span><span class="mini-tag">存储</span></div>
+                    </div>
+                  </div>
+                  <div class="tpl">
+                    <div class="tpl__icon">02</div>
+                    <div>
+                      <div class="tpl__name">HTTP 工具</div>
+                      <div class="tpl__desc">带 http 权限声明与请求面板骨架，默认放行 api.example.com</div>
+                      <div class="tpl__tags"><span class="mini-tag">面板</span><span class="mini-tag">HTTP</span></div>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <span class="field__label">插件 id</span>
+                    <input class="input input--mono" value="my-tool" aria-label="插件 id" />
+                    <span class="field__hint">小写字母、数字和连字符</span>
+                  </div>
+                  <div class="field">
+                    <span class="field__label">显示名</span>
+                    <input class="input" value="我的工具" aria-label="显示名" />
+                  </div>
+                  <div class="field">
+                    <span class="field__label">图标名（可选）</span>
+                    <input class="input input--mono" placeholder="star" aria-label="图标名" />
+                  </div>
+                </div>
+                <div class="drawer__foot">
+                  <button class="btn btn--ghost btn--sm" data-drawer-close>取消</button>
+                  <button class="btn btn--primary btn--sm">创建并加载</button>
+                </div>
+              </aside>
+            </div>
+          </div>
+          <div class="win__foot">
+            <span>新插件落在用户插件目录并立即热加载</span>
+            <span class="spacer"></span>
+            <span class="key">Esc</span><span>关闭抽屉 / 标签</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== D: 命令面板 ===== -->
+      <div class="screen" data-screen="palette">
+        <div class="desktop">
+          <div class="palette" role="dialog" aria-label="命令面板">
+            <div class="palette__search">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--ink-soft)" stroke-width="1.6"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 14 14"/></svg>
+              <span class="query">发送<b>|</b></span>
+              <span class="key">Esc</span>
+            </div>
+            <div class="palette__list">
+              <div class="palette__group">最近使用</div>
+              <div class="palette__item">
+                <span class="palette__ico">HS</span>
+                <span class="palette__label">HTTP 发送</span>
+                <span class="palette__src">http-sender</span>
+                <span class="key">Enter</span>
+              </div>
+              <div class="palette__group">插件命令</div>
+              <div class="palette__item">
+                <span class="palette__ico">PM</span>
+                <span class="palette__label">插件管理器</span>
+                <span class="palette__src">plugin-manager</span>
+              </div>
+              <div class="palette__item palette__item--active">
+                <span class="palette__ico">JP</span>
+                <span class="palette__label">JSON 美化</span>
+                <span class="palette__src">json-pretty</span>
+                <span class="key">Enter</span>
+              </div>
+              <div class="palette__item">
+                <span class="palette__ico">TO</span>
+                <span class="palette__label">番茄钟</span>
+                <span class="palette__src">pomodoro</span>
+              </div>
+              <div class="palette__group">系统</div>
+              <div class="palette__item">
+                <span class="palette__ico">SYS</span>
+                <span class="palette__label">隐藏到托盘</span>
+                <span class="palette__src">PetHub</span>
+              </div>
+            </div>
+            <div class="palette__foot">
+              <span class="key">↑</span><span class="key">↓</span><span>选择</span>
+              <span class="key">Enter</span><span>执行</span>
+              <span class="key">Esc</span><span>关闭</span>
+              <span class="spacer"></span>
+              <span>输入插件名可过滤</span>
+            </div>
+          </div>
+          <div class="pet-blob" aria-label="桌宠占位"><span class="pet-blob__label">桌宠在后台待命</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="note">交互提示：C 界面中的「＋ 添加插件」可重新打开抽屉；抽屉打开时点击遮罩、× 或「取消」关闭。所有按钮均为静态演示。</div>
+  </section>
+
+  <!-- ============ 06 交互规范 ============ -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">06</span>
+      <h2>交互习惯与可用性</h2>
+      <span class="sub">键盘可达、状态明确、窄面板不溢出</span>
+    </div>
+    <div class="grid-2">
+      <div>
+        <table class="spec">
+          <thead><tr><th>快捷键</th><th>行为</th></tr></thead>
+          <tbody>
+            <tr><td><span class="key">Ctrl</span> <span class="key">K</span></td><td>唤出 / 收起命令面板</td></tr>
+            <tr><td><span class="key">Ctrl</span> <span class="key">Enter</span></td><td>发送请求 / 运行链式请求</td></tr>
+            <tr><td><span class="key">Ctrl</span> <span class="key">Tab</span></td><td>切换到下一个标签页（加 Shift 反向）</td></tr>
+            <tr><td><span class="key">Ctrl</span> <span class="key">W</span></td><td>关闭当前标签页</td></tr>
+            <tr><td><span class="key">Esc</span></td><td>先关弹层/抽屉，再关当前标签，最后关整窗</td></tr>
+            <tr><td><span class="key">Enter</span></td><td>命令面板执行选中项；单行表单提交</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="card__title">状态与反馈清单</div>
+        <div class="card__body">
+          <div class="hint"><b style="color:var(--ink)">加载</b>：超过 150ms 的操作显示按钮 loading 文案并禁用；超过 1s 显示进度条与已等待时间。</div>
+          <div class="hint"><b style="color:var(--ink)">空状态</b>：插件列表、搜索无结果、链步骤结果为空都有文案与下一步按钮。</div>
+          <div class="hint"><b style="color:var(--ink)">错误</b>：字段级错误就地显示；请求/加载错误用错误卡并保留可展开详情；toast 只报结果。</div>
+          <div class="hint"><b style="color:var(--ink)">危险操作</b>：禁用内置插件、清空表单、删除步骤需确认或限制条件；删除步骤仅当步骤数 &gt; 1 可用。</div>
+          <div class="hint"><b style="color:var(--ink)">对比度</b>：说明文字改用 <span class="hint--mono">--pet-ink-muted</span>（白底 4.6:1）；状态 pill 四组均已 ≥ 4.5:1。</div>
+          <div class="hint"><b style="color:var(--ink)">窄面板 360px</b>：工具条换行、按钮可只留图标（带 title）、抽屉全宽、链式时间线折叠为顶部横向步骤条。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 07 实施路线 ============ -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">07</span>
+      <h2>实施路线</h2>
+      <span class="sub">先 token 与基础组件，再逐屏替换，避免大爆炸改版</span>
+    </div>
+    <div class="roadmap">
+      <div class="phase">
+        <span class="phase__tag">P0</span>
+        <h3>Token 补齐</h3>
+        <p>语义色、<span class="hint--mono">--pet-ink-muted</span>、<span class="hint--mono">--pet-shadow-pop</span>、3px 焦点环；不改现有外观。</p>
+        <div class="phase__check">验收：现有界面无视觉回归</div>
+      </div>
+      <div class="phase">
+        <span class="phase__tag">P1</span>
+        <h3>@pet/ui 增量组件</h3>
+        <p>IconButton、Badge、EmptyState、SegmentedControl、SearchField、Drawer、CodeBlock、Stepper、KeyHint。</p>
+        <div class="phase__check">验收：组件演示 + 键盘可达</div>
+      </div>
+      <div class="phase">
+        <span class="phase__tag">P2</span>
+        <h3>面板窗框架</h3>
+        <p>标签条溢出处理、⋯ 标签菜单、可选状态条、Ctrl+Tab / Ctrl+W 快捷键。</p>
+        <div class="phase__check">验收：360 / 720 两档截图</div>
+      </div>
+      <div class="phase">
+        <span class="phase__tag">P3</span>
+        <h3>插件管理器改版</h3>
+        <p>工具条 + 筛选 + 插件卡片 + 添加抽屉 + 诊断折叠；复用现有 scaffold 接口。</p>
+        <div class="phase__check">验收：创建/安装/启停/搜索全流程</div>
+      </div>
+      <div class="phase">
+        <span class="phase__tag">P4</span>
+        <h3>HTTP 客户端改版</h3>
+        <p>地址栏组合、响应代码块、链式时间线 + 变量面板 + 字段自动补全建议。</p>
+        <div class="phase__check">验收：单请求与 3 步链式演示</div>
+      </div>
+      <div class="phase">
+        <span class="phase__tag">P5</span>
+        <h3>命令面板与浮层统一</h3>
+        <p>命令面板分组/选中态、右键菜单分组与危险色、气泡与 Toast 一致性。</p>
+        <div class="phase__check">验收：视觉走查 + CDP 截图</div>
+      </div>
+    </div>
+    <div class="note">完整文字规范见同目录 <span class="hint--mono">2026-12-22-界面重设计方案.md</span>；P0–P1 不改插件 API，P2 仅涉及宿主壳。</div>
+  </section>
+
+</div>
+
+<script>
+  (function () {
+    var buttons = Array.prototype.slice.call(document.querySelectorAll('[data-screen-btn]'));
+    var screens = Array.prototype.slice.call(document.querySelectorAll('[data-screen]'));
+    buttons.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var target = btn.getAttribute('data-screen-btn');
+        buttons.forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+        screens.forEach(function (s) { s.classList.toggle('is-active', s.getAttribute('data-screen') === target); });
+      });
+    });
+
+    var manager = document.getElementById('manager');
+    if (manager) {
+      Array.prototype.slice.call(document.querySelectorAll('[data-drawer-open]')).forEach(function (el) {
+        el.addEventListener('click', function () { manager.classList.add('is-drawer-open'); });
+      });
+      Array.prototype.slice.call(document.querySelectorAll('[data-drawer-close]')).forEach(function (el) {
+        el.addEventListener('click', function () { manager.classList.remove('is-drawer-open'); });
+      });
+    }
+  })();
+</script>
+</body>
+</html>

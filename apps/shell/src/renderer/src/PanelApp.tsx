@@ -266,12 +266,20 @@ export function PanelApp() {
   const [state, setState] = useState<PanelState | null>(null)
   const [toastText, setToastText] = useState<string | null>(null)
   const [reloadSeq, setReloadSeq] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [fade, setFade] = useState({ left: false, right: false })
   const stateRef = useRef<PanelState | null>(null)
+  const menuOpenRef = useRef(false)
   const toastTimer = useRef<number | null>(null)
   const dragging = useRef(false)
   const resizing = useRef(false)
   const lastWheelAt = useRef(0)
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const moreRef = useRef<HTMLButtonElement>(null)
+  const activeTabRef = useRef<HTMLSpanElement>(null)
   stateRef.current = state
+  menuOpenRef.current = menuOpen
 
   const showToast = useCallback((message: string): void => {
     setToastText(message)
@@ -301,10 +309,32 @@ export function PanelApp() {
       })
     })
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
       const current = stateRef.current
-      if (current === null) panel.closePanel()
-      else panel.closeTab(current.pluginId, current.panelId)
+      if (event.key === 'Escape') {
+        if (menuOpenRef.current) {
+          setMenuOpen(false)
+          return
+        }
+        if (current === null) panel.closePanel()
+        else panel.closeTab(current.pluginId, current.panelId)
+        return
+      }
+      if (current === null) return
+      if (event.ctrlKey && event.key === 'Tab') {
+        event.preventDefault()
+        if (current.tabs.length < 2) return
+        const index = current.tabs.findIndex(
+          (tab) => tab.pluginId === current.pluginId && tab.panelId === current.panelId,
+        )
+        const step = event.shiftKey ? -1 : 1
+        const next = current.tabs[(index + step + current.tabs.length) % current.tabs.length]
+        if (next !== undefined) panel.selectTab(next.pluginId, next.panelId)
+        return
+      }
+      if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'w') {
+        event.preventDefault()
+        panel.closeTab(current.pluginId, current.panelId)
+      }
     }
     const endDrag = (): void => {
       if (!dragging.current) return
@@ -349,6 +379,46 @@ export function PanelApp() {
     }
   }, [showToast])
 
+  useEffect(() => {
+    if (!menuOpen) return
+    const onPointerDown = (event: MouseEvent): void => {
+      const target = event.target
+      if (target instanceof Node) {
+        if (menuRef.current?.contains(target) === true) return
+        if (moreRef.current?.contains(target) === true) return
+      }
+      setMenuOpen(false)
+    }
+    window.addEventListener('mousedown', onPointerDown, true)
+    return () => window.removeEventListener('mousedown', onPointerDown, true)
+  }, [menuOpen])
+
+  const tabCount = state === null ? 0 : state.tabs.length
+
+  useEffect(() => {
+    const el = tabsRef.current
+    if (el === null) return
+    const update = (): void => {
+      const left = el.scrollLeft > 1
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+      setFade((prev) => (prev.left === left && prev.right === right ? prev : { left, right }))
+    }
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => {
+      el.removeEventListener('scroll', update)
+      observer.disconnect()
+    }
+  }, [tabCount])
+
+  const activeKey = state === null ? '' : panelKey(state)
+
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeKey])
+
   if (state === null) return null
 
   const startDrag = (event: ReactMouseEvent<HTMLElement>): void => {
@@ -365,19 +435,37 @@ export function PanelApp() {
     resizing.current = true
     window.petPanel.startResize()
   }
-  const closeAll = (): void => window.petPanel.closePanel()
+  const closeAll = (): void => {
+    setMenuOpen(false)
+    window.petPanel.closePanel()
+  }
+  const closeOtherTabs = (): void => {
+    const current = stateRef.current
+    if (current === null) return
+    setMenuOpen(false)
+    for (const tab of current.tabs) {
+      if (tab.pluginId === current.pluginId && tab.panelId === current.panelId) continue
+      window.petPanel.closeTab(tab.pluginId, tab.panelId)
+    }
+  }
   const selectTab = (tab: PanelTab): void => {
     window.petPanel.selectTab(tab.pluginId, tab.panelId)
   }
   const closeTab = (tab: PanelTab): void => {
     window.petPanel.closeTab(tab.pluginId, tab.panelId)
   }
+  const tabClasses = ['panel-tabs']
+  if (fade.left) tabClasses.push('panel-tabs--fade-left')
+  if (fade.right) tabClasses.push('panel-tabs--fade-right')
+  const activeIndex = state.tabs.findIndex(
+    (tab) => tab.pluginId === state.pluginId && tab.panelId === state.panelId,
+  )
 
   return (
     <div className="panel-root">
       <div className="panel-card">
         <header className="panel-header" onMouseDown={startDrag}>
-          <div className="panel-tabs" role="tablist">
+          <div ref={tabsRef} className={tabClasses.join(' ')} role="tablist">
             {state.tabs.map((tab) => {
               const active = tab.pluginId === state.pluginId && tab.panelId === state.panelId
               return (
@@ -386,11 +474,19 @@ export function PanelApp() {
                   className={active ? 'panel-tab panel-tab--active' : 'panel-tab'}
                 >
                   <span
+                    ref={active ? activeTabRef : undefined}
                     role="tab"
+                    tabIndex={0}
                     aria-selected={active}
                     className="panel-tab__label"
                     title={tab.title}
                     onClick={() => selectTab(tab)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        selectTab(tab)
+                      }
+                    }}
                   >
                     {tab.title}
                   </span>
@@ -408,9 +504,49 @@ export function PanelApp() {
               )
             })}
           </div>
+          {state.tabs.length > 1 && (
+            <button
+              ref={moreRef}
+              type="button"
+              className="panel-more"
+              aria-label="标签页操作"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              title="标签页操作"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              ⋯
+            </button>
+          )}
           <button type="button" className="panel-close" aria-label="关闭面板" onClick={closeAll}>
             ×
           </button>
+          {menuOpen && state.tabs.length > 1 && (
+            <div
+              ref={menuRef}
+              className="panel-tab-menu"
+              role="menu"
+              aria-label="标签页操作"
+              onMouseDown={(event) => event.stopPropagation()}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                className="panel-tab-menu__item"
+                onClick={closeOtherTabs}
+              >
+                关闭其他标签
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="panel-tab-menu__item"
+                onClick={closeAll}
+              >
+                关闭全部
+              </button>
+            </div>
+          )}
         </header>
         <div className="panel-content">
           {state.tabs.map((tab) => (
@@ -424,6 +560,24 @@ export function PanelApp() {
             />
           ))}
         </div>
+        {state.tabs.length > 1 && (
+          <footer className="panel-foot">
+            <span>
+              {state.tabs.length} 个标签 · 当前 {Math.max(activeIndex, 0) + 1}
+            </span>
+            <span className="panel-foot__spacer" />
+            <span className="petui-keyhint panel-foot__hint">
+              <kbd className="petui-key">Ctrl</kbd>
+              <kbd className="petui-key">Tab</kbd>
+              <span className="petui-keyhint__label">切换</span>
+            </span>
+            <span className="petui-keyhint panel-foot__hint">
+              <kbd className="petui-key">Ctrl</kbd>
+              <kbd className="petui-key">W</kbd>
+              <span className="petui-keyhint__label">关闭</span>
+            </span>
+          </footer>
+        )}
         <div
           className="panel-resize-grip"
           role="separator"
