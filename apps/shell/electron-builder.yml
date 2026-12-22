@@ -25,8 +25,8 @@ extraResources:
     to: plugin-sdk
   - from: ../../packages/ui/src
     to: ui
-  - from: resources/tray-icon.png
-    to: tray-icon.png
+  - from: resources/tray-icon.ico
+    to: tray-icon.ico
 
 win:
   target:

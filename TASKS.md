@@ -149,3 +149,4 @@
 | 2026-12-22 | 016 插件模板脚手架完成：`templates/plugin/` 模板 + `scripts/create-plugin.mjs`（CLI 与可编程 API）+ `npm run new-plugin`；scaffold 单测 3 例覆盖生成→宿主加载→命令→面板；`docs/插件开发指南.md` 补齐清单字段/权限/API/PanelProps/常见错误表。单测 48 文件 373 例；CDP verify-scaffold 12/12，脚本自动化全程 7.5 秒 |
 | 2026-12-22 | 017 素材正式化完成：walk 两帧 + 图集注册与运行时接入；`pet-sheet-lib`/`build-pet-sheet`/`check-pet-atlas` 管线与 12 色蓝紫色板量化；UI 强调 token 对齐；`assets/pet/README.md` 生产说明。单测 49 文件 375 例；check:atlas 通过；CDP verify-asset-017 12/12 |
 | 2026-12-22 | 018 可安装的成品完成：electron-builder NSIS 安装包（`release/PetHub-Setup-0.1.0.exe`）、多尺寸 ICO 生成脚本、缓存 `D:\Data\electron-builder\cache` 重定向；打包版 esbuild 二进制路径 banner 修复与首启 mkdir；安装/卸载/数据目录/备份迁移文档写入 README。安装版 verify-install-018 12/12，卸载保留 `D:\Data\PetHub` |
+| 2026-12-22 | 托盘图标美化：ImageGen 新 Q 版头像源图 `assets/pet/tray-icon-source.png`；`scripts/build-tray-icon.mjs` 抠图→方裁→12 色量化→小尺寸光学增强（紧裁切/提对比饱和/加深描边眼睛）→输出 16/24/32/48/64 多帧 `tray-icon.ico`（替代原 32px 占位 png，主进程与 extraResources 同步）；任务栏实测 150% 缩放清晰可辨 |

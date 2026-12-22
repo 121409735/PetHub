@@ -23,12 +23,14 @@
 | `npm run format:check` | Prettier 格式检查（`npm run format` 自动修复） |
 | `npm run build` | electron-vite 生产构建（输出 `apps/shell/out`） |
 | `npm run build:icon` | 由 `assets/pet/icon-source.png` 生成 `apps/shell/resources/icon.ico` 与 `icon.png` |
+| `npm run build:tray-icon` | 由 `assets/pet/tray-icon-source.png` 生成多尺寸托盘图标 `apps/shell/resources/tray-icon.ico` |
 | `npm run build:installer` | 构建并打包 NSIS 安装包（输出 `release/`） |
 
 ## 打包与安装
 
 ```bash
 npm run build:icon       # 素材改了才需要重跑
+npm run build:tray-icon  # 托盘图标素材改了才需要重跑
 npm run build:installer  # 产物：release/PetHub-Setup-<版本>.exe
 ```
 

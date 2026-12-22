@@ -650,8 +650,8 @@ async function confirmDomainAccess(pluginId: string, origin: string): Promise<bo
 
 function trayIconPath(): string {
   return app.isPackaged
-    ? join(process.resourcesPath, 'tray-icon.png')
-    : join(app.getAppPath(), 'resources', 'tray-icon.png')
+    ? join(process.resourcesPath, 'tray-icon.ico')
+    : join(app.getAppPath(), 'resources', 'tray-icon.ico')
 }
 
 function createTray(): void {
