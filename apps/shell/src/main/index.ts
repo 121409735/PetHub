@@ -1249,6 +1249,7 @@ void app.whenReady().then(async () => {
     buildDir: PLUGIN_BUILD_DIR,
     sdkEntry: sdkEntryPath(),
     uiEntry: uiEntryPath(),
+    resolveFrom: join(app.getAppPath(), 'package.json'),
     statePath: PLUGIN_STATE_PATH,
     revealPlugin: async (dir) => {
       const result = await shell.openPath(dir)

@@ -13,6 +13,7 @@ export interface PluginManagerOptions {
   buildDir: string
   sdkEntry: string
   uiEntry: string
+  resolveFrom?: string
   statePath: string
   handlers: PluginHandlers
   services: Omit<PluginServices, 'plugins'>
@@ -72,6 +73,7 @@ export function createPluginManager(options: PluginManagerOptions): PluginManage
       buildDir: options.buildDir,
       sdkEntry: options.sdkEntry,
       uiEntry: options.uiEntry,
+      ...(options.resolveFrom !== undefined ? { resolveFrom: options.resolveFrom } : {}),
       disabled: disabledIds,
       log,
       onError: (error) => {

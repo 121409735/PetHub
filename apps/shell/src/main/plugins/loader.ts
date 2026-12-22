@@ -63,6 +63,7 @@ export interface LoadOptions {
   buildDir: string
   sdkEntry: string
   uiEntry: string
+  resolveFrom?: string
   disabled?: readonly string[]
   log?: (line: string) => void
   onError?: (error: PluginError) => void
@@ -362,8 +363,8 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
   }
 }
 
-function loadDefinition(outfile: string): PluginDefinition {
-  const requireFromApp = createRequire(join(process.cwd(), 'package.json'))
+function loadDefinition(outfile: string, resolveFrom: string): PluginDefinition {
+  const requireFromApp = createRequire(resolveFrom)
   delete requireFromApp.cache[outfile]
   const mod = requireFromApp(outfile) as { default?: unknown }
   const candidate = (mod.default ?? mod) as Partial<PluginDefinition> | null
@@ -390,6 +391,7 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
   }
   const services: PluginServices = options.services ?? unavailableServices()
   const disabled = new Set(options.disabled ?? [])
+  const resolveFrom = options.resolveFrom ?? join(process.cwd(), 'package.json')
   const registry = new PluginRegistry()
 
   const dirs: Array<{ dir: string; dirName: string; builtin: boolean }> = []
@@ -481,6 +483,7 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
       buildDir: options.buildDir,
       sdkEntry: options.sdkEntry,
       uiEntry: options.uiEntry,
+      resolveFrom,
       ...(manifest.avatar !== undefined ? { avatarEntry: manifest.avatar } : {}),
     })
     if (!compiled.ok) {
@@ -494,7 +497,7 @@ export async function loadPlugins(options: LoadOptions): Promise<PluginRegistry>
 
     let definition: PluginDefinition
     try {
-      definition = loadDefinition(compiled.outfile)
+      definition = loadDefinition(compiled.outfile, resolveFrom)
     } catch (err) {
       fail(
         {

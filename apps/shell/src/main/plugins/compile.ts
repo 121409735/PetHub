@@ -83,8 +83,8 @@ export function resolveEntry(pluginDir: string): string | null {
   return null
 }
 
-function hostReactPlugin(): Plugin {
-  const hostRequire = createRequire(join(process.cwd(), 'package.json'))
+function hostReactPlugin(resolveFrom: string): Plugin {
+  const hostRequire = createRequire(resolveFrom)
   return {
     name: 'pet-host-react',
     setup(buildApi) {
@@ -144,6 +144,7 @@ export async function compilePlugin(options: {
   buildDir: string
   sdkEntry: string
   uiEntry: string
+  resolveFrom?: string
   avatarEntry?: string
 }): Promise<CompileResult> {
   const entry = resolveEntry(options.pluginDir)
@@ -172,7 +173,7 @@ export async function compilePlugin(options: {
       jsx: 'automatic',
       outfile,
       alias: { '@pet/plugin-sdk': options.sdkEntry, '@pet/ui': options.uiEntry },
-      plugins: [hostReactPlugin()],
+      plugins: [hostReactPlugin(options.resolveFrom ?? join(process.cwd(), 'package.json'))],
       logLevel: 'silent',
     })
   } catch (err) {
@@ -246,7 +247,13 @@ export async function compilePlugin(options: {
       plugins: [panelRuntimePlugin()],
       logLevel: 'silent',
     })
-    return { ok: true, outfile, entry, panelOutfile, ...(avatarOutfile !== undefined ? { avatarOutfile } : {}) }
+    return {
+      ok: true,
+      outfile,
+      entry,
+      panelOutfile,
+      ...(avatarOutfile !== undefined ? { avatarOutfile } : {}),
+    }
   } catch (err) {
     return {
       ok: true,
