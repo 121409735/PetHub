@@ -1,23 +1,27 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Button, EmptyState, KeyHint, SearchField } from '@pet/ui'
 import { definePlugin, type CommandInfo, type PanelProps } from '@pet/plugin-sdk'
+import {
+  RECENT_LIMIT,
+  actionClearDelay,
+  buildEntries,
+  filterEntries,
+  findAction,
+  groupEntries,
+  normalizeRecentKeys,
+  type PaletteEntry,
+} from './lib'
 
 const RECENT_KEY = 'recent-commands'
-const RECENT_LIMIT = 5
 
 function cleanError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err)
   return raw.replace(/^Error invoking remote method '[^']+':\s*/, '').replace(/^Error:\s*/, '')
 }
 
-interface PaletteGroup {
-  label: string
-  items: CommandInfo[]
-}
-
-function CommandPalettePanel({ commands, storage, toast, close }: PanelProps) {
-  const [items, setItems] = useState<CommandInfo[]>([])
-  const [recentIds, setRecentIds] = useState<string[]>([])
+function CommandPalettePanel({ commands, storage, toast, close, send }: PanelProps) {
+  const [entries, setEntries] = useState<PaletteEntry[]>([])
+  const [recentKeys, setRecentKeys] = useState<string[]>([])
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -26,50 +30,19 @@ function CommandPalettePanel({ commands, storage, toast, close }: PanelProps) {
   useEffect(() => {
     void commands
       .list()
-      .then(setItems)
+      .then((list: CommandInfo[]) => setEntries(buildEntries(list)))
       .catch((err: unknown) => toast(cleanError(err)))
     void storage
       .get<string[]>(RECENT_KEY)
-      .then((saved) => {
-        if (Array.isArray(saved)) {
-          setRecentIds(
-            saved.filter((id): id is string => typeof id === 'string').slice(0, RECENT_LIMIT),
-          )
-        }
-      })
+      .then((saved) => setRecentKeys(normalizeRecentKeys(saved)))
       .catch(() => {})
   }, [])
 
-  const filtered = useMemo(() => {
-    const keyword = query.trim().toLowerCase()
-    if (keyword === '') return items
-    return items.filter((item) =>
-      `${item.label} ${item.pluginId} ${item.group ?? ''}`.toLowerCase().includes(keyword),
-    )
-  }, [items, query])
-
-  const groups = useMemo<PaletteGroup[]>(() => {
-    const result: PaletteGroup[] = []
-    const used = new Set<string>()
-    const recentItems = recentIds
-      .map((id) => filtered.find((item) => item.id === id))
-      .filter((item): item is CommandInfo => item !== undefined)
-    if (recentItems.length > 0) {
-      result.push({ label: '最近使用', items: recentItems })
-      for (const item of recentItems) used.add(item.id)
-    }
-    const buckets = new Map<string, CommandInfo[]>()
-    for (const item of filtered) {
-      if (used.has(item.id)) continue
-      const label = item.group !== undefined && item.group.trim() !== '' ? item.group : '插件命令'
-      const bucket = buckets.get(label)
-      if (bucket === undefined) buckets.set(label, [item])
-      else bucket.push(item)
-    }
-    for (const [label, list] of buckets) result.push({ label, items: list })
-    return result
-  }, [filtered, recentIds])
-
+  const filtered = useMemo(() => filterEntries(entries, query), [entries, query])
+  const groups = useMemo(
+    () => groupEntries(filtered, recentKeys, RECENT_LIMIT),
+    [filtered, recentKeys],
+  )
   const flat = useMemo(() => groups.flatMap((group) => group.items), [groups])
 
   useEffect(() => {
@@ -80,15 +53,21 @@ function CommandPalettePanel({ commands, storage, toast, close }: PanelProps) {
     setActiveIndex((index) => (index < flat.length ? index : 0))
   }, [flat.length])
 
-  const run = (item: CommandInfo): void => {
+  const run = (entry: PaletteEntry): void => {
     if (busyRef.current) return
     busyRef.current = true
     setBusy(true)
-    const nextRecent = [item.id, ...recentIds.filter((id) => id !== item.id)].slice(0, RECENT_LIMIT)
-    setRecentIds(nextRecent)
+    const nextRecent = [entry.key, ...recentKeys.filter((key) => key !== entry.key)].slice(
+      0,
+      RECENT_LIMIT,
+    )
+    setRecentKeys(nextRecent)
     void storage.set(RECENT_KEY, nextRecent)
-    commands
-      .run(item.id)
+    const task =
+      entry.kind === 'action' && entry.actionId !== undefined
+        ? send('emote', { id: entry.actionId })
+        : commands.run(entry.commandId ?? entry.key)
+    task
       .then(() => close())
       .catch((err: unknown) => {
         toast(cleanError(err))
@@ -125,8 +104,8 @@ function CommandPalettePanel({ commands, storage, toast, close }: PanelProps) {
             autoFocus
             value={query}
             onChange={setQuery}
-            placeholder="搜索命令 / 插件…"
-            ariaLabel="搜索命令"
+            placeholder="搜索命令 / 动作 / 插件…"
+            ariaLabel="搜索命令或动作"
           />
         </div>
         <KeyHint keys={['Esc']} label="关闭" />
@@ -145,11 +124,11 @@ function CommandPalettePanel({ commands, storage, toast, close }: PanelProps) {
         {flat.length === 0 ? (
           <EmptyState
             art="⌘"
-            title="没有匹配的命令"
+            title="没有匹配的命令或动作"
             description={
               keywordEmpty
                 ? '还没有可用命令，先在插件管理器里启用插件。'
-                : '试试搜索插件名，比如 http、插件、形象。'
+                : '试试搜索动作名、类型或场景，比如 吃、音乐、生活、http、插件。'
             }
             action={
               keywordEmpty ? undefined : (
@@ -185,12 +164,13 @@ function CommandPalettePanel({ commands, storage, toast, close }: PanelProps) {
                 const glyph = [...item.icon.trim()][0]?.toUpperCase() ?? '·'
                 return (
                   <button
-                    key={item.id}
+                    key={item.key}
                     type="button"
                     role="option"
                     aria-selected={active}
                     className="petui-focusable"
                     disabled={busy}
+                    title={item.hint}
                     onMouseEnter={() => setActiveIndex(index)}
                     onClick={() => run(item)}
                     style={{
@@ -274,8 +254,7 @@ function CommandPalettePanel({ commands, storage, toast, close }: PanelProps) {
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {item.pluginId}
-                        {item.group !== undefined ? ` · ${item.group}` : ''}
+                        {item.detail}
                       </span>
                     </span>
                     <span style={{ flex: 'none', opacity: active ? 1 : 0.45 }}>
@@ -292,8 +271,50 @@ function CommandPalettePanel({ commands, storage, toast, close }: PanelProps) {
   )
 }
 
+let cleanup: (() => void) | null = null
+
 export default definePlugin({
   setup(pet) {
+    let disposed = false
+    let clearTimer: ReturnType<typeof setTimeout> | null = null
+
+    const cancelClear = (): void => {
+      if (clearTimer !== null) {
+        clearTimeout(clearTimer)
+        clearTimer = null
+      }
+    }
+
+    const playAction = (id: string): void => {
+      const info = findAction(id)
+      if (info === undefined) throw new Error(`未知动作「${id}」`)
+      cancelClear()
+      if (info.id === 'idle') {
+        pet.emote(null)
+        return
+      }
+      // 命令面板选完即关闭：动作需要跨面板关闭保持，直到选择下一个动作或「待机」
+      pet.emote(info.id, { persist: true })
+      const delay = actionClearDelay(info)
+      if (delay !== null) {
+        clearTimer = setTimeout(() => {
+          clearTimer = null
+          if (!disposed) pet.emote(null)
+        }, delay)
+      }
+    }
+
+    pet.onPanelMessage((action, payload) => {
+      if (action !== 'emote') return undefined
+      const id =
+        typeof payload === 'object' && payload !== null && 'id' in payload
+          ? (payload as { id?: unknown }).id
+          : undefined
+      if (typeof id !== 'string') throw new Error('缺少动作 id')
+      playAction(id)
+      return null
+    })
+
     const open = (): void => {
       pet.ui.panel({ title: '命令面板', props: {}, width: 480, height: 480 })
     }
@@ -309,6 +330,16 @@ export default definePlugin({
     } catch (err) {
       pet.log('warn', `全局快捷键 Ctrl+K 注册失败，仍可从右键菜单打开：${String(err)}`)
     }
+
+    cleanup = () => {
+      disposed = true
+      cancelClear()
+      pet.emote(null)
+    }
+  },
+  dispose() {
+    cleanup?.()
+    cleanup = null
   },
   panels: {
     main: CommandPalettePanel,

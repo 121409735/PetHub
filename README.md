@@ -3,7 +3,7 @@
 长着宠物皮的个人插件工作台：宠物负责入口与情绪，插件负责功能。规格见
 [docs/specs/2026-12-17-pethub-首版规格.md](docs/specs/2026-12-17-pethub-首版规格.md)，术语见
 [CONTEXT.md](CONTEXT.md)，任务看板见 [TASKS.md](TASKS.md)，文档索引见
-[docs/README.md](docs/README.md)。内置命令面板可用 `Ctrl+K` 唤出，插件之间通过宿主能力总线
+[docs/README.md](docs/README.md)。内置命令面板可用 `Ctrl+K` 唤出（除插件命令外，还可按名称 / 类型 / 场景搜索并触发宠物动作），插件之间通过宿主能力总线
 （`pet.bus`）通信。
 
 ## 环境要求

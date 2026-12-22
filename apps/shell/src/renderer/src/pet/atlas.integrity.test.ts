@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { AVATAR_ACTION_CATALOG, AVATAR_ACTION_TYPES } from '@pet/plugin-sdk'
 import { checkPetAtlas } from '../../../../../../scripts/check-pet-atlas.mjs'
 import actionsJson from '../../../../../../assets/pet/actions.json'
 import { AVATAR_ACTIONS } from '../../../shared/avatar'
@@ -49,6 +50,26 @@ describe('内置图集完整性校验', () => {
       expect(action.scene.trim()).not.toBe('')
       expect(action.description.trim()).not.toBe('')
       expect(types[action.type]).toBeTruthy()
+    }
+  })
+
+  it('SDK 运行时动作目录与 actions.json 完全同步', () => {
+    expect(AVATAR_ACTION_TYPES).toEqual(actionsJson.types)
+    expect(AVATAR_ACTION_CATALOG.map((info) => info.id)).toEqual(
+      actionsJson.actions.map((action) => action.id),
+    )
+    for (const action of actionsJson.actions) {
+      const info = AVATAR_ACTION_CATALOG.find((item) => item.id === action.id)
+      expect(info).toBeDefined()
+      expect(info).toMatchObject({
+        name: action.name,
+        type: action.type,
+        scene: action.scene,
+        description: action.description,
+        loop: action.animation.loop,
+      })
+      const expectedDuration = (action.animation.frames.length * 1000) / action.animation.fps
+      expect(Math.abs((info?.durationMs ?? 0) - expectedDuration)).toBeLessThanOrEqual(2)
     }
   })
 })

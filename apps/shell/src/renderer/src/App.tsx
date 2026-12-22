@@ -121,7 +121,7 @@ export function App() {
         after !== before ||
         (event.type === 'petted' && after === 'pet') ||
         (event.type === 'annoyedStrike' && after === 'annoyed')
-      if (restart) {
+      if (restart && emoteAction === null) {
         const next: AvatarAction = after === 'smallAction' ? (activeKind ?? 'idle') : after
         runtime?.setAction(next, {
           dropBounce: event.type === 'dragEnd' || event.type === 'panelClose',

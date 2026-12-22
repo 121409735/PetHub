@@ -440,7 +440,7 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
     expect(registry.findCommand('hotkey-demo:0')).toBeDefined()
   })
   it('pet.emote/pet.notify 校验并转发，onPanelMessage 在卸载后不再收到消息', async () => {
-    const emotes: Array<string | null> = []
+    const emotes: Array<{ action: string | null; persist: boolean }> = []
     const notices: Array<{ title: string; body?: string }> = []
     const registry = await loadPlugins({
       roots: [EMOTE_FIXTURES_ROOT],
@@ -452,7 +452,8 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
         openPanel: () => {},
         toast: () => {},
         say: () => {},
-        emote: (_pluginId, action) => emotes.push(action),
+        emote: (_pluginId, action, options) =>
+          emotes.push({ action, persist: options?.persist === true }),
         notify: (_pluginId, title, body) =>
           notices.push(body === undefined ? { title } : { title, body }),
         reportError: () => {},
@@ -467,11 +468,18 @@ describe('loadPlugins（接缝 1：插件加载管线）', () => {
       void command?.run()
     }
     run('覆盖姿态')
+    run('持久姿态')
     run('还原姿态')
     run('通知')
-    expect(emotes).toEqual(['stretch', null])
+    expect(emotes).toEqual([
+      { action: 'stretch', persist: false },
+      { action: 'read', persist: true },
+      { action: null, persist: false },
+    ])
     expect(notices).toEqual([{ title: '番茄钟完成', body: '休息一下' }])
     expect(() => run('坏姿态')).toThrow('不支持的姿态')
+    expect(() => run('坏选项')).toThrow('options 必须是对象')
+    expect(() => run('坏持久')).toThrow('persist 必须是布尔值')
     expect(() => run('坏通知')).toThrow('非空消息')
 
     const probe = (

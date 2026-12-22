@@ -1,4 +1,4 @@
-import type { AvatarAction, CommandInfo } from '@pet/plugin-sdk'
+import type { AvatarAction, CommandInfo, EmoteOptions } from '@pet/plugin-sdk'
 import type {
   AvatarInfo,
   ClipboardEntry,
@@ -20,7 +20,7 @@ export interface PluginHandlers {
   openPanel(pluginId: string, request: NormalizedPanelRequest): void
   toast(pluginId: string, message: string): void
   say(pluginId: string, message: string): void
-  emote(pluginId: string, action: AvatarAction | null): void
+  emote(pluginId: string, action: AvatarAction | null, options?: EmoteOptions): void
   notify(pluginId: string, title: string, body?: string): void
   reportError(pluginId: string, message: string): void
   log?(pluginId: string, level: 'info' | 'warn' | 'error', message: string): void

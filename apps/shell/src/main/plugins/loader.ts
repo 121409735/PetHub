@@ -352,14 +352,28 @@ function createPetApi(context: PluginContext, permissions: readonly string[]): P
       if (handlers.log !== undefined) handlers.log(pluginId, level as LogLevel, text)
       else console.log(`[plugin:${pluginId}] [${level}] ${text}`)
     },
-    emote(action) {
+    emote(action, options) {
       assertActive()
       if (action !== null) {
         if (typeof action !== 'string' || !(AVATAR_ACTIONS as readonly string[]).includes(action)) {
           throw new Error(`pet.emote 不支持的姿态「${String(action)}」`)
         }
       }
-      handlers.emote(pluginId, action as AvatarAction | null)
+      let persist = false
+      if (options !== undefined) {
+        if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+          throw new Error('pet.emote 的 options 必须是对象')
+        }
+        if (options.persist !== undefined && typeof options.persist !== 'boolean') {
+          throw new Error('pet.emote 的 persist 必须是布尔值')
+        }
+        persist = options.persist === true
+      }
+      handlers.emote(
+        pluginId,
+        action as AvatarAction | null,
+        persist ? { persist: true } : undefined,
+      )
     },
     notify(title, body) {
       assertActive()

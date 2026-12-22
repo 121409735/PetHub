@@ -32,6 +32,13 @@ import {
 } from './overlayLayout'
 import { clampPanelToWorkArea, dockPetUnderPanel } from './panelLayout'
 import { walkDurationMs, walkPositionAt } from './petWalk'
+import {
+  applyPluginEmote,
+  clearEmoteOnPanelClose,
+  clearEmoteOnPluginUnload,
+  type PluginEmote,
+  type PluginEmoteTransition,
+} from './pluginEmote'
 import { PanelSession } from './panelSession'
 import { closePanelTab, openPanelTab, panelTabKey, selectPanelTab } from './panelTabs'
 import {
@@ -157,7 +164,7 @@ let pet: PetWindow | null = null
 let panelWindow: PanelWindow | null = null
 const panelSession = new PanelSession()
 let panelSizes: PanelSizeMap = {}
-let pluginEmote: { pluginId: string; action: AvatarAction } | null = null
+let pluginEmote: PluginEmote | null = null
 let tray: Tray | null = null
 let hiddenToTray = false
 let isQuitting = false
@@ -668,7 +675,7 @@ function closePluginPanel(options: { restorePet: boolean }): Rectangle | null {
   }
   if (closed === null) return null
 
-  clearPluginEmote()
+  applyEmoteTransition(clearEmoteOnPanelClose(pluginEmote))
   if (options.restorePet && pet !== null && !pet.win.isDestroyed()) {
     movePetTo(pet, { x: closed.prePanelRect.x, y: closed.prePanelRect.y })
   }
@@ -742,24 +749,20 @@ function showPluginSay(pluginId: string, message: string): void {
   console.log(`[plugins] ${pluginId} say: ${text}`)
 }
 
-function setPluginEmote(pluginId: string, action: AvatarAction | null): void {
-  if (action === null) {
-    if (pluginEmote === null || pluginEmote.pluginId !== pluginId) return
-    pluginEmote = null
-  } else {
-    pluginEmote = { pluginId, action }
-  }
+function applyEmoteTransition(transition: PluginEmoteTransition): void {
+  pluginEmote = transition.emote
+  if (transition.emit === undefined) return
   if (pet !== null && !pet.win.isDestroyed()) {
-    pet.win.webContents.send(IPC.emote, pluginEmote?.action ?? null)
+    pet.win.webContents.send(IPC.emote, transition.emit)
   }
 }
 
-function clearPluginEmote(): void {
-  if (pluginEmote === null) return
-  pluginEmote = null
-  if (pet !== null && !pet.win.isDestroyed()) {
-    pet.win.webContents.send(IPC.emote, null)
-  }
+function setPluginEmote(
+  pluginId: string,
+  action: AvatarAction | null,
+  options?: { persist?: boolean },
+): void {
+  applyEmoteTransition(applyPluginEmote(pluginEmote, pluginId, action, options?.persist === true))
 }
 
 function showPluginNotification(pluginId: string, title: string, body?: string): void {
@@ -1585,7 +1588,7 @@ void app.whenReady().then(async () => {
     log: (line) => console.log(line),
     onChanged: (registry, changedPluginIds) => {
       pluginRegistry = registry
-      if (pluginEmote !== null && !registry.hasPlugin(pluginEmote.pluginId)) clearPluginEmote()
+      applyEmoteTransition(clearEmoteOnPluginUnload(pluginEmote, (id) => registry.hasPlugin(id)))
       if (pet !== null && !pet.win.isDestroyed()) {
         pet.win.webContents.send(IPC.commands, registry.menuCommands())
       }
