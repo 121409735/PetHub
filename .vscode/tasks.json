@@ -1,0 +1,126 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "打包 exe（构建安装包）",
+      "type": "shell",
+      "command": "npm run build:installer",
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "静默安装 exe 到 D:\\App\\Tools\\PetHub",
+      "type": "shell",
+      "command": "powershell -NoProfile -Command \"Start-Process -FilePath '${workspaceFolder}\\release\\PetHub-Setup-0.1.0.exe' -ArgumentList '/S','/D=D:\\App\\Tools\\PetHub' -Wait\"",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "打包并安装 exe",
+      "dependsOrder": "sequence",
+      "dependsOn": ["打包 exe（构建安装包）", "静默安装 exe 到 D:\\App\\Tools\\PetHub"],
+      "type": "shell",
+      "command": "echo 打包并安装完成",
+      "problemMatcher": []
+    },
+    {
+      "label": "启动已安装版（远程调试 9222）",
+      "type": "shell",
+      "command": "powershell -NoProfile -Command \"Start-Process -FilePath 'D:\\App\\Tools\\PetHub\\PetHub.exe' -ArgumentList '--remote-debugging-port=9222' -WorkingDirectory 'D:\\App\\Tools\\PetHub'\"",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "打包并启动已安装版（9222）",
+      "dependsOrder": "sequence",
+      "dependsOn": ["打包并安装 exe", "启动已安装版（远程调试 9222）"],
+      "type": "shell",
+      "command": "echo 已启动",
+      "problemMatcher": []
+    },
+    {
+      "label": "构建内置图集",
+      "type": "shell",
+      "command": "npm run build:pet-sheet",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "校验内置图集",
+      "type": "shell",
+      "command": "npm run check:atlas",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "构建皮肤包",
+      "type": "shell",
+      "command": "npm run build:skins",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "校验皮肤包",
+      "type": "shell",
+      "command": "npm run check:skins",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "部署皮肤包到运行目录",
+      "type": "shell",
+      "command": "powershell -NoProfile -Command \"Get-ChildItem '${workspaceFolder}\\release\\skins' -Directory | ForEach-Object { $dest = Join-Path 'D:\\Data\\PetHub\\avatars' $_.Name; New-Item -ItemType Directory -Force -Path $dest | Out-Null; Copy-Item (Join-Path $_.FullName '*') $dest -Force }; '皮肤包已部署到 D:\\Data\\PetHub\\avatars'\"",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "类型检查",
+      "type": "shell",
+      "command": "npm run typecheck",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "单元测试",
+      "type": "shell",
+      "command": "npm test",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "Lint",
+      "type": "shell",
+      "command": "npm run lint",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "格式检查",
+      "type": "shell",
+      "command": "npm run format:check",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "全量自检",
+      "dependsOrder": "sequence",
+      "dependsOn": ["类型检查", "单元测试", "Lint", "校验内置图集", "校验皮肤包"],
+      "type": "shell",
+      "command": "echo 全量自检完成",
+      "problemMatcher": []
+    },
+    {
+      "label": "打开运行数据目录",
+      "type": "shell",
+      "command": "explorer D:\\Data\\PetHub",
+      "problemMatcher": []
+    },
+    {
+      "label": "打开已安装目录",
+      "type": "shell",
+      "command": "explorer D:\\App\\Tools\\PetHub",
+      "problemMatcher": []
+    }
+  ]
+}

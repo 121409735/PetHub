@@ -24,6 +24,28 @@
       "skipFiles": ["<node_internals>/**"]
     },
     {
+      "name": "打包安装版并附加渲染（9222）",
+      "type": "chrome",
+      "request": "attach",
+      "port": 9222,
+      "webRoot": "${workspaceFolder}/apps/shell/src/renderer",
+      "timeout": 60000,
+      "preLaunchTask": "打包并启动已安装版（9222）",
+      "presentation": {
+        "hidden": true
+      }
+    },
+    {
+      "name": "启动已安装版（远程调试 9222）",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "D:\\App\\Tools\\PetHub\\PetHub.exe",
+      "runtimeArgs": ["--remote-debugging-port=9222"],
+      "cwd": "D:\\App\\Tools\\PetHub",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
       "name": "附加渲染进程（9222）",
       "type": "chrome",
       "request": "attach",
