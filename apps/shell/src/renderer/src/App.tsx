@@ -18,12 +18,14 @@ import {
 } from './pet/machine'
 import { isNightTime } from './pet/night'
 import { nextSmallActionDelay, pickSmallAction, type SmallActionKind } from './pet/smallAction'
-import type { MenuCommand, PetLayout, Point, Size } from '../../shared/ipc'
+import { WheelMenu } from './pet/WheelMenu'
+import type { MenuCommand, MenuStyle, PetLayout, Point, Size } from '../../shared/ipc'
 
 const BUBBLE_DURATION_MS = 1800
 const WORK_TO_LIE_MS = 900
 const PETTED_LINE = '嘿嘿，摸摸头～'
 const ANNOYED_LINE = '别戳啦！'
+const WHEEL_CLOSE_MS = 150
 const INITIAL_LAYOUT: PetLayout = { petOffset: { x: 0, y: 0 }, overlay: null }
 
 export function App() {
@@ -33,6 +35,31 @@ export function App() {
   const [bubbleText, setBubbleText] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [commands, setCommands] = useState<MenuCommand[]>([])
+  const [menuStyle, setMenuStyleState] = useState<MenuStyle>('wheel')
+  const [menuClosing, setMenuClosing] = useState(false)
+  const menuStyleRef = useRef<MenuStyle>('wheel')
+  const menuClosingRef = useRef(false)
+  const closeTimerRef = useRef<number | null>(null)
+
+  const requestCloseMenu = (after?: () => void): void => {
+    const finish = (): void => {
+      window.petHost.closeMenu()
+      if (after !== undefined) after()
+    }
+    if (menuStyleRef.current !== 'wheel') {
+      finish()
+      return
+    }
+    if (menuClosingRef.current) return
+    menuClosingRef.current = true
+    setMenuClosing(true)
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null
+      menuClosingRef.current = false
+      setMenuClosing(false)
+      finish()
+    }, WHEEL_CLOSE_MS)
+  }
 
   useEffect(() => {
     const host = window.petHost
@@ -46,6 +73,34 @@ export function App() {
       unsubscribe()
     }
   }, [])
+
+  useEffect(() => {
+    const host = window.petHost
+    let cancelled = false
+    void host.getMenuStyle().then((style) => {
+      if (cancelled) return
+      menuStyleRef.current = style
+      setMenuStyleState(style)
+    })
+    const unsubscribe = host.onMenuStyle((style) => {
+      menuStyleRef.current = style
+      setMenuStyleState(style)
+    })
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (layout.overlay?.kind === 'menu') return
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    menuClosingRef.current = false
+    setMenuClosing(false)
+  }, [layout.overlay])
 
   useEffect(() => {
     const stage = stageRef.current
@@ -228,8 +283,8 @@ export function App() {
     const onMouseDown = (event: MouseEvent): void => {
       if (menuOpen()) {
         const target = event.target
-        if (!(target instanceof Element) || target.closest('.pet-menu') === null) {
-          host.closeMenu()
+        if (!(target instanceof Element) || target.closest('.pet-menu, .pet-wheel') === null) {
+          requestCloseMenu()
         }
         return
       }
@@ -280,7 +335,7 @@ export function App() {
     }
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && menuOpen()) host.closeMenu()
+      if (event.key === 'Escape' && menuOpen()) requestCloseMenu()
     }
 
     document.addEventListener('mousemove', onMouseMove)
@@ -330,6 +385,10 @@ export function App() {
       if (lieTimer !== null) window.clearTimeout(lieTimer)
       if (doubleTimer !== null) window.clearTimeout(doubleTimer)
       if (bubbleTimer !== null) window.clearTimeout(bubbleTimer)
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current)
+        closeTimerRef.current = null
+      }
       document.removeEventListener('mousemove', onMouseMove)
       document.removeEventListener('mousedown', onMouseDown)
       document.removeEventListener('mouseup', onMouseUp)
@@ -382,7 +441,16 @@ export function App() {
           {bubbleText}
         </div>
       )}
-      {menu !== null && (
+      {menu !== null && menuStyle === 'wheel' && (
+        <WheelMenu
+          overlay={menu}
+          commands={commands}
+          style={menuStyle}
+          closing={menuClosing}
+          onRequestClose={requestCloseMenu}
+        />
+      )}
+      {menu !== null && menuStyle === 'vertical' && (
         <div
           className="pet-menu"
           role="menu"
@@ -440,6 +508,15 @@ export function App() {
           >
             <span className="pet-menu__icon pet-menu__icon--hide" aria-hidden="true" />
             <span className="pet-menu__label">收进托盘</span>
+          </button>
+          <button
+            type="button"
+            className="pet-menu__item"
+            role="menuitem"
+            onClick={() => window.petHost.setMenuStyle('wheel')}
+          >
+            <span className="pet-menu__icon pet-menu__icon--layout" aria-hidden="true" />
+            <span className="pet-menu__label">切换轮盘菜单</span>
           </button>
           <button
             type="button"

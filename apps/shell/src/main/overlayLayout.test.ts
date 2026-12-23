@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BUBBLE_SIZE, CONTEXT_MENU_SIZE } from '../shared/ipc'
-import { layoutBubble, layoutContextMenu } from './overlayLayout'
+import { WHEEL_MENU_SIZE } from '../shared/wheelMenu'
+import { layoutBubble, layoutContextMenu, layoutWheel } from './overlayLayout'
 
 const workArea = { x: 0, y: 0, width: 1920, height: 1040 }
 
@@ -59,5 +60,29 @@ describe('layoutContextMenu', () => {
     const res = layoutContextMenu(pet, CONTEXT_MENU_SIZE, workArea)
     expect(res.windowRect.y + res.windowRect.height).toBeLessThanOrEqual(1040)
     expect(res.petOffset.y).toBeGreaterThan(0)
+  })
+})
+
+describe('layoutWheel', () => {
+  it('居中包住宠物，轮盘中心即覆盖层中心', () => {
+    const pet = { x: 800, y: 500, width: 64, height: 64 }
+    const res = layoutWheel(pet, WHEEL_MENU_SIZE, workArea)
+    expect(res.overlayOffset).toEqual({ x: 0, y: 0 })
+    expect(res.petOffset).toEqual({ x: 180 - 32, y: 180 - 32 })
+    expect(res.windowRect).toEqual({
+      x: 800 - 180 + 32,
+      y: 500 - 180 + 32,
+      width: WHEEL_MENU_SIZE.width,
+      height: WHEEL_MENU_SIZE.height,
+    })
+  })
+
+  it('宠物贴屏幕边缘时轮盘钳制在工作区内且仍包住宠物', () => {
+    const pet = { x: 0, y: 976, width: 64, height: 64 }
+    const res = layoutWheel(pet, WHEEL_MENU_SIZE, workArea)
+    expect(res.overlayOffset).toEqual({ x: 0, y: 0 })
+    expect(res.petOffset).toEqual({ x: 0, y: 296 })
+    expect(res.windowRect.x).toBe(0)
+    expect(res.windowRect.y + res.windowRect.height).toBeLessThanOrEqual(1040)
   })
 })

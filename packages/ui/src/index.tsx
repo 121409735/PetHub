@@ -400,6 +400,84 @@ export function IconButton({
   )
 }
 
+const ICON_GLYPHS: Record<string, string> = {
+  about: 'i',
+  hide: '–',
+  quit: '×',
+  layout: '≡',
+  more: '…',
+  avatar: '☺',
+  clipboard: '▤',
+  command: '⌘',
+  message: '✉',
+  send: '➤',
+  braces: '{}',
+  live2d: '◈',
+  plug: '⊕',
+  timer: '◷',
+  translate: '文',
+  panel: '▭',
+  star: '★',
+  loop: '↻',
+  cloud: '☁',
+}
+
+/** 图标关键字统一映射到单字符字形，未知关键字回退圆点。 */
+export function iconGlyph(icon?: string): string {
+  if (icon === undefined || icon === '') return '•'
+  return ICON_GLYPHS[icon] ?? '•'
+}
+
+export interface RadialMenuItemProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  /** 必填，同时作为 aria-label 与默认 title */
+  label: string
+  icon?: string
+  /** 相对轮盘中心的偏移（px） */
+  x: number
+  y: number
+  /** 弹出动画的逐项延迟序号 */
+  index?: number
+  tone?: 'default' | 'danger'
+  active?: boolean
+}
+
+/** 轮盘菜单单项：圆形图标 + 名称胶囊，大小与间距统一由 ui 样式定义。 */
+export function RadialMenuItem({
+  label,
+  icon,
+  x,
+  y,
+  index = 0,
+  tone = 'default',
+  active = false,
+  className,
+  type,
+  title,
+  style,
+  ...rest
+}: RadialMenuItemProps) {
+  const classes = ['petui-radial-item']
+  if (tone === 'danger') classes.push('petui-radial-item--danger')
+  if (active) classes.push('petui-radial-item--active')
+  if (className !== undefined) classes.push(className)
+  const vars = { ...style, '--petui-index': index } as CSSProperties
+  return (
+    <button
+      type={type ?? 'button'}
+      className={classes.join(' ')}
+      aria-label={label}
+      title={title ?? label}
+      style={{ ...vars, left: `${x}px`, top: `${y}px` }}
+      {...rest}
+    >
+      <span className="petui-radial-item__glyph" aria-hidden="true" data-icon={icon ?? ''}>
+        {iconGlyph(icon)}
+      </span>
+      <span className="petui-radial-item__label">{label}</span>
+    </button>
+  )
+}
+
 export type BadgeTone = 'success' | 'info' | 'warn' | 'danger' | 'neutral' | 'perm'
 
 export interface BadgeProps {

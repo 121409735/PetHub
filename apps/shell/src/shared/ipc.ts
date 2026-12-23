@@ -24,6 +24,10 @@ export interface Size {
 
 export type OverlayKind = 'menu' | 'bubble'
 
+export type MenuStyle = 'wheel' | 'vertical'
+
+export const DEFAULT_MENU_STYLE: MenuStyle = 'wheel'
+
 export interface OverlayLayout {
   kind: OverlayKind
   offset: Point
@@ -152,6 +156,9 @@ export const IPC = {
   openMenu: 'pet:open-menu',
   closeMenu: 'pet:close-menu',
   menuAction: 'pet:menu-action',
+  getMenuStyle: 'pet:get-menu-style',
+  setMenuStyle: 'pet:set-menu-style',
+  menuStyleChanged: 'pet:menu-style-changed',
   openBubble: 'pet:open-bubble',
   closeBubble: 'pet:close-bubble',
   layout: 'pet:layout',
@@ -215,6 +222,9 @@ export interface PetHostApi {
   openMenu(): void
   closeMenu(): void
   menuAction(action: PetMenuAction): void
+  getMenuStyle(): Promise<MenuStyle>
+  setMenuStyle(style: MenuStyle): Promise<void>
+  onMenuStyle(listener: (style: MenuStyle) => void): () => void
   openBubble(): void
   closeBubble(): void
   onLayout(listener: (layout: PetLayout) => void): () => void

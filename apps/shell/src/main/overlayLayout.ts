@@ -64,3 +64,23 @@ export function layoutContextMenu(
   const y = clamp(petRect.y, workArea.y, maxY)
   return finish(petRect, { x, y, width: menuSize.width, height: menuSize.height })
 }
+
+export function layoutWheel(
+  petRect: Rect,
+  wheelSize: Size,
+  workArea: WorkArea,
+): OverlayLayoutResult {
+  const halfW = wheelSize.width / 2
+  const halfH = wheelSize.height / 2
+  const petCenterX = petRect.x + petRect.width / 2
+  const petCenterY = petRect.y + petRect.height / 2
+  const minX = workArea.x + halfW
+  const maxX = workArea.x + workArea.width - halfW
+  const minY = workArea.y + halfH
+  const maxY = workArea.y + workArea.height - halfH
+  const centerX = maxX < minX ? workArea.x + workArea.width / 2 : clamp(petCenterX, minX, maxX)
+  const centerY = maxY < minY ? workArea.y + workArea.height / 2 : clamp(petCenterY, minY, maxY)
+  const x = centerX - halfW
+  const y = centerY - halfH
+  return finish(petRect, { x, y, width: wheelSize.width, height: wheelSize.height })
+}

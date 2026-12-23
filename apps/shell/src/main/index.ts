@@ -27,6 +27,7 @@ import { createPetWindowOptions, PET_SIZE } from './petWindowOptions'
 import {
   layoutBubble,
   layoutContextMenu,
+  layoutWheel,
   type OverlayLayoutResult,
   type Rect,
 } from './overlayLayout'
@@ -59,7 +60,7 @@ import {
   type PassThroughState,
 } from './passThrough'
 import { clampToWorkArea, resolvePetPosition, workAreaAt, type WorkArea } from './placement'
-import { loadSettings, savePetPosition } from './settings'
+import { loadSettings, saveMenuStyle, savePetPosition } from './settings'
 import { createCleanupRegistry, shouldQuitOnWindowAllClosed } from './lifecycle'
 import type { NormalizedPanelRequest } from './plugins/loader'
 import { createPluginManager, type PluginManager } from './plugins/manager'
@@ -71,11 +72,13 @@ import { createPluginStorage } from './services/storage'
 import {
   BUBBLE_SIZE,
   contextMenuSize,
+  DEFAULT_MENU_STYLE,
   IPC,
   PANEL_MIN_SIZE,
   PANEL_SIZE,
   type AvatarChangedEvent,
   type AvatarState,
+  type MenuStyle,
   type OverlayKind,
   type PanelState,
   type PanelTab,
@@ -84,6 +87,7 @@ import {
   type Point,
   type Size,
 } from '../shared/ipc'
+import { WHEEL_MENU_SIZE } from '../shared/wheelMenu'
 
 function ensureDataDir(): string {
   const preferred = APP_DATA_DIR
@@ -166,6 +170,7 @@ const panelSession = new PanelSession()
 let panelSizes: PanelSizeMap = {}
 let pluginEmote: PluginEmote | null = null
 let tray: Tray | null = null
+let menuStyle: MenuStyle = loadSettings(SETTINGS_PATH).menuStyle ?? DEFAULT_MENU_STYLE
 let hiddenToTray = false
 let isQuitting = false
 let pluginRegistry = new PluginRegistry()
@@ -801,29 +806,55 @@ function trayIconPath(): string {
     : join(app.getAppPath(), 'resources', 'tray-icon.ico')
 }
 
+function buildTrayMenu(): Menu {
+  return Menu.buildFromTemplate([
+    { label: '唤回宠物', click: () => showPet() },
+    { label: '收进托盘', click: () => hidePetToTray() },
+    { type: 'separator' },
+    {
+      label: '右键轮盘菜单',
+      type: 'checkbox',
+      checked: menuStyle === 'wheel',
+      click: (item) => {
+        setMenuStyle(item.checked ? 'wheel' : 'vertical')
+      },
+    },
+    {
+      label: '开机自启',
+      type: 'checkbox',
+      checked: app.getLoginItemSettings().openAtLogin,
+      click: (item) => {
+        app.setLoginItemSettings({ openAtLogin: item.checked })
+        console.log(`[app] 开机自启已${item.checked ? '开启' : '关闭'}`)
+      },
+    },
+    { type: 'separator' },
+    { label: '退出 PetHub', click: () => quitApp() },
+  ])
+}
+
+function refreshTrayMenu(): void {
+  if (tray !== null) tray.setContextMenu(buildTrayMenu())
+}
+
+function setMenuStyle(style: MenuStyle): void {
+  if (style === menuStyle) return
+  menuStyle = style
+  saveMenuStyle(SETTINGS_PATH, style)
+  if (pet !== null && pet.overlay?.kind === 'menu') resetOverlay(pet)
+  refreshTrayMenu()
+  if (pet !== null && !pet.win.isDestroyed()) {
+    pet.win.webContents.send(IPC.menuStyleChanged, style)
+  }
+  console.log(`[app] 右键菜单样式已切换为 ${style === 'wheel' ? '轮盘' : '竖排'}`)
+}
+
 function createTray(): void {
   if (tray !== null) return
   const icon = nativeImage.createFromPath(trayIconPath())
   const created = new Tray(icon)
   created.setToolTip('PetHub')
-  created.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: '唤回宠物', click: () => showPet() },
-      { label: '收进托盘', click: () => hidePetToTray() },
-      { type: 'separator' },
-      {
-        label: '开机自启',
-        type: 'checkbox',
-        checked: app.getLoginItemSettings().openAtLogin,
-        click: (item) => {
-          app.setLoginItemSettings({ openAtLogin: item.checked })
-          console.log(`[app] 开机自启已${item.checked ? '开启' : '关闭'}`)
-        },
-      },
-      { type: 'separator' },
-      { label: '退出 PetHub', click: () => quitApp() },
-    ]),
-  )
+  created.setContextMenu(buildTrayMenu())
   created.on('click', () => {
     if (hiddenToTray) showPet()
   })
@@ -984,12 +1015,32 @@ ipcMain.on(IPC.openMenu, (event) => {
   ) {
     return
   }
+  const workArea = workAreaForPoint(petCenter(petWindow))
+  if (menuStyle === 'wheel') {
+    openOverlay(petWindow, {
+      kind: 'menu',
+      layout: layoutWheel(petWindow.baseRect, WHEEL_MENU_SIZE, workArea),
+      size: WHEEL_MENU_SIZE,
+    })
+    return
+  }
   const menuSize = contextMenuSize(pluginRegistry.menuCommands().length)
   openOverlay(petWindow, {
     kind: 'menu',
-    layout: layoutContextMenu(petWindow.baseRect, menuSize, workAreaForPoint(petCenter(petWindow))),
+    layout: layoutContextMenu(petWindow.baseRect, menuSize, workArea),
     size: menuSize,
   })
+})
+
+ipcMain.handle(IPC.getMenuStyle, (event) => {
+  if (!currentPetWindow(event)) return DEFAULT_MENU_STYLE
+  return menuStyle
+})
+
+ipcMain.handle(IPC.setMenuStyle, (event, style: unknown) => {
+  if (!currentPetWindow(event)) return
+  if (style !== 'wheel' && style !== 'vertical') return
+  setMenuStyle(style)
 })
 
 ipcMain.on(IPC.closeMenu, (event) => {

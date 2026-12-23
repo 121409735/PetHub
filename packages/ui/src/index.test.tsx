@@ -13,6 +13,7 @@ import {
   Panel,
   PixelText,
   Progress,
+  RadialMenuItem,
   SearchField,
   SegmentedControl,
   Select,
@@ -21,6 +22,7 @@ import {
   Tabs,
   Textarea,
   Toast,
+  iconGlyph,
 } from './index'
 
 describe('@pet/ui 组件', () => {
@@ -210,6 +212,43 @@ describe('@pet/ui 组件', () => {
     expect(html).toContain('petui-segmented__item--active')
     expect(html).toContain('petui-segmented__count')
     expect(html).toContain('>3<')
+  })
+
+  it('iconGlyph 映射已知图标关键字，未知回退圆点', () => {
+    expect(iconGlyph('timer')).toBe('◷')
+    expect(iconGlyph('plug')).toBe('⊕')
+    expect(iconGlyph('unknown-icon')).toBe('•')
+    expect(iconGlyph()).toBe('•')
+  })
+
+  it('RadialMenuItem 输出图标字形、名称胶囊与定位样式', () => {
+    const html = renderToStaticMarkup(
+      <RadialMenuItem
+        label="番茄钟"
+        icon="timer"
+        x={12}
+        y={-128}
+        index={3}
+        active
+        data-item-kind="command"
+      />,
+    )
+    expect(html).toContain('petui-radial-item--active')
+    expect(html).toContain('aria-label="番茄钟"')
+    expect(html).toContain('title="番茄钟"')
+    expect(html).toContain('data-item-kind="command"')
+    expect(html).toContain('data-icon="timer"')
+    expect(html).toContain('◷')
+    expect(html).toContain('petui-radial-item__label')
+    expect(html).toContain('left:12px')
+    expect(html).toContain('top:-128px')
+    expect(html).toContain('--petui-index:3')
+
+    const danger = renderToStaticMarkup(
+      <RadialMenuItem label="退出 PetHub" icon="quit" x={0} y={128} tone="danger" />,
+    )
+    expect(danger).toContain('petui-radial-item--danger')
+    expect(danger).not.toContain('petui-radial-item--active')
   })
 
   it('SearchField 有值时才显示清空按钮', () => {

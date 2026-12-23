@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { loadSettings, parseSettings, savePetPosition } from './settings'
+import { loadSettings, parseSettings, saveMenuStyle, savePetPosition } from './settings'
 
 const tempDirs: string[] = []
 
@@ -40,6 +40,16 @@ describe('parseSettings', () => {
     expect(parseSettings('{"petPosition":[1,2]}')).toEqual({})
     expect(parseSettings('{"petPosition":{"x":null,"y":2}}')).toEqual({})
   })
+
+  it('menuStyle 只接受 wheel 或 vertical，非法值忽略', () => {
+    expect(parseSettings('{"menuStyle":"wheel"}')).toEqual({ menuStyle: 'wheel' })
+    expect(parseSettings('{"menuStyle":"vertical","petPosition":{"x":1,"y":2}}')).toEqual({
+      menuStyle: 'vertical',
+      petPosition: { x: 1, y: 2 },
+    })
+    expect(parseSettings('{"menuStyle":"radial"}')).toEqual({})
+    expect(parseSettings('{"menuStyle":1}')).toEqual({})
+  })
 })
 
 describe('settings 文件读写', () => {
@@ -69,5 +79,22 @@ describe('settings 文件读写', () => {
   it('配置文件不存在时读取为空配置', () => {
     const file = join(makeTempDir(), 'missing', 'settings.json')
     expect(loadSettings(file)).toEqual({})
+  })
+
+  it('保存菜单样式并保留宠物位置与其它字段', () => {
+    const file = join(makeTempDir(), 'settings.json')
+    writeFileSync(file, JSON.stringify({ theme: 'dark', petPosition: { x: 1, y: 2 } }), 'utf8')
+    saveMenuStyle(file, 'vertical')
+    expect(loadSettings(file)).toEqual({
+      petPosition: { x: 1, y: 2 },
+      menuStyle: 'vertical',
+    })
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+    expect(raw.theme).toBe('dark')
+    savePetPosition(file, { x: 9, y: 8 })
+    expect(loadSettings(file)).toEqual({
+      petPosition: { x: 9, y: 8 },
+      menuStyle: 'vertical',
+    })
   })
 })

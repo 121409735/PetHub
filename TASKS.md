@@ -3,7 +3,7 @@
 - 规格：[docs/specs/2026-12-17-pethub-首版规格.md](docs/specs/2026-12-17-pethub-首版规格.md)｜术语：[CONTEXT.md](CONTEXT.md)｜决策：[docs/adr/](docs/adr/)
 - 变更记录：[docs/CHANGELOG.md](docs/CHANGELOG.md)｜工单明细：[.scratch/pethub/tickets/](.scratch/pethub/tickets/)（完成记录与偏差写在各自工单内）
 - 状态记号：`TODO` / `DOING` / `DONE`
-- 当前快照（2026-12-22）：28 项 = **24 DONE / 1 DOING / 3 TODO**；M0–M2、M2.5 已收口；**019 首版验收未做，M4 出口未达成**（025 真实 Cubism 未验证、026 拖入安装待 020）；020/021 待做；最近提交 `cfe49d2` + 职业皮肤阶段 2 全量（4 套完整包已装 `D:\Data\PetHub\avatars` 并实机验证 19/19，安装包已重打到 17:56）。看板外增量（未提交、待真机验收）：插件管理器添加插件入口 + http 模板、面板窗多标签页、http-sender JSON 美化与链式请求、翻译插件（MyMemory）。
+- 当前快照（2026-12-23）：28 项 = **25 DONE / 1 DOING / 2 TODO**；M0–M2、M2.5 已收口；**019 首版验收未做，M4 出口未达成**（025 真实 Cubism 未验证、026 拖入安装待 020）；待做 019/020；最近提交 `7c377a6` + 021 右键轮盘菜单（默认轮盘 12 槽 / 溢出搜索收纳 / 轮盘↔竖排切换，单测 62 文件 522 例，CDP verify-wheel-021 21/21，安装包已重打重装）。职业皮肤 4 套完整包已装 `D:\Data\PetHub\avatars`；看板外增量已提交：插件管理器添加插件入口 + http 模板、面板窗多标签页、http-sender JSON 美化与链式请求、翻译插件（MyMemory）。
 
 ## 前沿规则
 
@@ -68,7 +68,7 @@
 | # | 任务 | Blocked by | 状态 |
 |---|---|---|---|
 | [020](.scratch/pethub/tickets/020-拖入安装.md) | 拖文件夹到宠物身上即安装 | 012 | TODO |
-| [021](.scratch/pethub/tickets/021-轮盘菜单.md) | 右键轮盘菜单 | 010 | TODO |
+| [021](.scratch/pethub/tickets/021-轮盘菜单.md) | 右键轮盘菜单 | 010 | DONE（默认轮盘 + 溢出搜索 + 竖排切换） |
 | [022](.scratch/pethub/tickets/022-动画包作为插件.md) | 动画包 / 皮肤作为插件 | 012, 017 | DONE（由 023–026 接管关闭） |
 
 ## M4 形象系统（形象可插拔）
