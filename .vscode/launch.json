@@ -24,28 +24,6 @@
       "skipFiles": ["<node_internals>/**"]
     },
     {
-      "name": "打包安装版并附加渲染（9222）",
-      "type": "chrome",
-      "request": "attach",
-      "port": 9222,
-      "webRoot": "${workspaceFolder}/apps/shell/src/renderer",
-      "timeout": 60000,
-      "preLaunchTask": "打包并启动已安装版（9222）",
-      "presentation": {
-        "hidden": true
-      }
-    },
-    {
-      "name": "启动已安装版（远程调试 9222）",
-      "type": "node",
-      "request": "launch",
-      "runtimeExecutable": "D:\\App\\Tools\\PetHub\\PetHub.exe",
-      "runtimeArgs": ["--remote-debugging-port=9222"],
-      "cwd": "D:\\App\\Tools\\PetHub",
-      "console": "integratedTerminal",
-      "skipFiles": ["<node_internals>/**"]
-    },
-    {
       "name": "附加渲染进程（9222）",
       "type": "chrome",
       "request": "attach",
@@ -55,6 +33,159 @@
       "presentation": {
         "hidden": true
       }
+    },
+    {
+      "name": "打包安装版并附加渲染（9222）",
+      "type": "chrome",
+      "request": "attach",
+      "port": 9222,
+      "webRoot": "${workspaceFolder}/apps/shell/src/renderer",
+      "timeout": 60000,
+      "preLaunchTask": "打包并启动已安装版（9222）"
+    },
+    {
+      "name": "启动已安装版（远程调试 9222）",
+      "type": "node",
+      "request": "launch",
+      "noDebug": true,
+      "runtimeExecutable": "powershell.exe",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "Start-Process -FilePath 'D:\\App\\Tools\\PetHub\\PetHub.exe' -ArgumentList '--remote-debugging-port=9222' -WorkingDirectory 'D:\\App\\Tools\\PetHub'"
+      ],
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "任务：打包 exe（构建安装包）",
+      "type": "node",
+      "request": "launch",
+      "noDebug": true,
+      "program": "D:/SDK/NodeJS/node_modules/npm/bin/npm-cli.js",
+      "args": ["run", "build:installer"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "任务：静默安装 exe 到 D:\\App\\Tools\\PetHub",
+      "type": "node",
+      "request": "launch",
+      "noDebug": true,
+      "runtimeExecutable": "powershell.exe",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "Start-Process -FilePath '${workspaceFolder}\\release\\PetHub-Setup-0.1.0.exe' -ArgumentList '/S','/D=D:\\App\\Tools\\PetHub' -Wait"
+      ],
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "任务：打包并安装 exe",
+      "type": "node",
+      "request": "launch",
+      "noDebug": true,
+      "runtimeExecutable": "powershell.exe",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "Set-Location '${workspaceFolder}'; npm run build:installer; if ($LASTEXITCODE -eq 0) { Start-Process -FilePath '${workspaceFolder}\\release\\PetHub-Setup-0.1.0.exe' -ArgumentList '/S','/D=D:\\App\\Tools\\PetHub' -Wait } else { exit $LASTEXITCODE }"
+      ],
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "任务：构建内置图集",
+      "type": "node",
+      "request": "launch",
+      "noDebug": true,
+      "program": "D:/SDK/NodeJS/node_modules/npm/bin/npm-cli.js",
+      "args": ["run", "build:pet-sheet"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "任务：校验内置图集",
+      "type": "node",
+      "request": "launch",
+      "noDebug": true,
+      "program": "D:/SDK/NodeJS/node_modules/npm/bin/npm-cli.js",
+      "args": ["run", "check:atlas"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "任务：构建皮肤包",
+      "type": "node",
+      "request": "launch",
+      "noDebug": true,
+      "program": "D:/SDK/NodeJS/node_modules/npm/bin/npm-cli.js",
+      "args": ["run", "build:skins"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "任务：校验皮肤包",
+      "type": "node",
+      "request": "launch",
+      "noDebug": true,
+      "program": "D:/SDK/NodeJS/node_modules/npm/bin/npm-cli.js",
+      "args": ["run", "check:skins"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "任务：部署皮肤包到运行目录",
+      "type": "node",
+      "request": "launch",
+      "noDebug": true,
+      "runtimeExecutable": "powershell.exe",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "Get-ChildItem '${workspaceFolder}\\release\\skins' -Directory | ForEach-Object { $dest = Join-Path 'D:\\Data\\PetHub\\avatars' $_.Name; New-Item -ItemType Directory -Force -Path $dest | Out-Null; Copy-Item (Join-Path $_.FullName '*') $dest -Force }; '皮肤包已部署到 D:\\Data\\PetHub\\avatars'"
+      ],
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "任务：全量自检（类型检查+测试+Lint+图集/皮肤校验）",
+      "type": "node",
+      "request": "launch",
+      "noDebug": true,
+      "runtimeExecutable": "cmd.exe",
+      "runtimeArgs": [
+        "/c",
+        "cd /d ${workspaceFolder} && npm run typecheck && npm test && npm run lint && npm run check:atlas && npm run check:skins"
+      ],
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "任务：打开运行数据目录",
+      "type": "node",
+      "request": "launch",
+      "noDebug": true,
+      "runtimeExecutable": "explorer.exe",
+      "runtimeArgs": ["D:\\Data\\PetHub"],
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "任务：打开已安装目录",
+      "type": "node",
+      "request": "launch",
+      "noDebug": true,
+      "runtimeExecutable": "explorer.exe",
+      "runtimeArgs": ["D:\\App\\Tools\\PetHub"],
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
     }
   ],
   "compounds": [
