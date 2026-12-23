@@ -3,7 +3,7 @@
 - 规格：[docs/specs/2026-12-17-pethub-首版规格.md](docs/specs/2026-12-17-pethub-首版规格.md)｜术语：[CONTEXT.md](CONTEXT.md)｜决策：[docs/adr/](docs/adr/)
 - 变更记录：[docs/CHANGELOG.md](docs/CHANGELOG.md)｜工单明细：[.scratch/pethub/tickets/](.scratch/pethub/tickets/)（完成记录与偏差写在各自工单内）
 - 状态记号：`TODO` / `DOING` / `DONE`
-- 当前快照（2026-12-23）：28 项 = **25 DONE / 1 DOING / 2 TODO**；M0–M2、M2.5 已收口；**019 首版验收未做，M4 出口未达成**（025 真实 Cubism 未验证、026 拖入安装待 020）；待做 019/020；最近提交 `7c377a6` + 021 右键轮盘菜单（默认轮盘 12 槽 / 溢出搜索收纳 / 轮盘↔竖排切换，单测 62 文件 522 例，CDP verify-wheel-021 21/21，安装包已重打重装）。职业皮肤 4 套完整包已装 `D:\Data\PetHub\avatars`；看板外增量已提交：插件管理器添加插件入口 + http 模板、面板窗多标签页、http-sender JSON 美化与链式请求、翻译插件（MyMemory）。
+- 当前快照（2026-12-23）：**首版已验收通过并归档**（28 项 = 27 DONE / 1 ARCHIVED）；M0–M2、M2.5、M3（除 020）、M4 主体完成；020 拖入安装暂缓，025 真实 Cubism 渲染未验证、026 拖入安装衔接未做，随首版归档留待后续发展；最近提交 `d814d8b`（021 右键轮盘菜单）+ 归档记录。职业皮肤 4 套完整包已装 `D:\Data\PetHub\avatars`；看板外增量已提交：插件管理器添加插件入口 + http 模板、面板窗多标签页、http-sender JSON 美化与链式请求、翻译插件（MyMemory）。
 
 ## 前沿规则
 
@@ -59,7 +59,7 @@
 |---|---|---|---|
 | [017](.scratch/pethub/tickets/017-素材正式化.md) | 素材正式化：以 E3 主参考出七组帧 + 走路帧 | 003, 008 | DONE |
 | [018](.scratch/pethub/tickets/018-安装包与打包.md) | electron-builder 安装包 + 缓存红线验证 | 015, 016 | DONE |
-| [019](.scratch/pethub/tickets/019-首版验收演练.md) | 首版验收演练（7 天使用 + 新插件计时） | 013,014,015,017,018 | TODO |
+| [019](.scratch/pethub/tickets/019-首版验收演练.md) | 首版验收演练（7 天使用 + 新插件计时） | 013,014,015,017,018 | DONE（首版验收通过，演练项免测归档） |
 
 **首版完成判据（D14）**：连续 7 天真实使用 ≥5 天有记录；第 5 个插件 ≤30 分钟弹面板。
 
@@ -67,7 +67,7 @@
 
 | # | 任务 | Blocked by | 状态 |
 |---|---|---|---|
-| [020](.scratch/pethub/tickets/020-拖入安装.md) | 拖文件夹到宠物身上即安装 | 012 | TODO |
+| [020](.scratch/pethub/tickets/020-拖入安装.md) | 拖文件夹到宠物身上即安装 | 012 | ARCHIVED（暂缓） |
 | [021](.scratch/pethub/tickets/021-轮盘菜单.md) | 右键轮盘菜单 | 010 | DONE（默认轮盘 + 溢出搜索 + 竖排切换） |
 | [022](.scratch/pethub/tickets/022-动画包作为插件.md) | 动画包 / 皮肤作为插件 | 012, 017 | DONE（由 023–026 接管关闭） |
 
@@ -79,10 +79,18 @@
 |---|---|---|---|
 | [023](.scratch/pethub/tickets/023-形象系统A-渲染抽象.md) | 渲染抽象：AvatarAdapter + 内置 atlas 适配器 | 无（前置：形象线收口） | DONE |
 | [024](.scratch/pethub/tickets/024-形象系统B-avatar-API与切换器.md) | pet.avatar API + 切换器内置插件 | 023 | DONE |
-| [025](.scratch/pethub/tickets/025-形象系统C-Live2D插件.md) | Live2D 渲染插件 | 024 | DOING（真实 Cubism 渲染未验证） |
-| [026](.scratch/pethub/tickets/026-形象系统D-导入与兜底.md) | 形象导入与失败兜底 | 025, 020 | DONE |
+| [025](.scratch/pethub/tickets/025-形象系统C-Live2D插件.md) | Live2D 渲染插件 | 024 | DONE（真实 Cubism 未验证，归档暂缓） |
+| [026](.scratch/pethub/tickets/026-形象系统D-导入与兜底.md) | 形象导入与失败兜底 | 025, 020 | DONE（拖入安装衔接待 020） |
 
-**M4 出口判据（当前未达成）**：放入一个 Live2D 形象包即可切换使用；切换 10 次内存回落；坏包或缺插件时静默回退内置形象且管理器可见错误；换形象后交互行为与内置形象完全一致。未达成原因：025 真实 Cubism 模型渲染尚未联网实机验证；026 拖入安装待 020 接入。
+**M4 出口判据（随首版归档暂缓）**：放入一个 Live2D 形象包即可切换使用；切换 10 次内存回落；坏包或缺插件时静默回退内置形象且管理器可见错误；换形象后交互行为与内置形象完全一致。未验证项：025 真实 Cubism 模型渲染、026 拖入安装（依赖 020）。
+
+## 首版归档（2026-12-23）
+
+用户确认首版通过，其余测试项不再执行，项目归档、文件全部保留，后续按发展需要再开：
+
+- 归档范围：源码、测试、文档、工单、安装包 `release/PetHub-Setup-0.1.0.exe`、已安装目录 `D:\App\Tools\PetHub`、运行数据 `D:\Data\PetHub`（含 4 套职业皮肤包）均保留原位，不清理。
+- 未做/暂缓：019 的 7 天使用记录与第 5 个插件计时演练；020 拖入安装；025 真实 Cubism 渲染与 10 次切换内存实测；026 拖入安装共用管线。
+- 后续若继续：从 020 起优先，021 之后可另开新需求。
 
 ## 刻意不做（防止范围膨胀）
 
