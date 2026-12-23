@@ -1,0 +1,7 @@
+{
+  "id": "translate",
+  "name": "翻译",
+  "version": "0.1.0",
+  "icon": "translate",
+  "permissions": ["https://api.mymemory.translated.net"]
+}

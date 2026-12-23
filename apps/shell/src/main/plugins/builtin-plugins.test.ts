@@ -90,6 +90,7 @@ describe('内置插件全量加载', () => {
       'live2d-avatar',
       'plugin-manager',
       'pomodoro',
+      'translate',
     ])
     expect(registry.hasPlugin('plugin-manager')).toBe(true)
     expect(registry.hasPlugin('command-palette')).toBe(true)
