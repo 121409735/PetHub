@@ -8,7 +8,7 @@
 
 ## 环境要求
 
-- Windows（首版只验收 Windows）
+- Windows（首版验收）或 macOS（安装包需在 macOS 上构建）
 - Node.js ≥ 22.12（本机 v26）
 
 ## 常用命令
@@ -24,9 +24,10 @@
 | `npm run lint` | ESLint 检查 |
 | `npm run format:check` | Prettier 格式检查（`npm run format` 自动修复） |
 | `npm run build` | electron-vite 生产构建（输出 `apps/shell/out`） |
-| `npm run build:icon` | 由 `assets/pet/icon-source.png` 生成 `apps/shell/resources/icon.ico` 与 `icon.png` |
-| `npm run build:tray-icon` | 由 `assets/pet/tray-icon-source.png` 生成多尺寸托盘图标 `apps/shell/resources/tray-icon.ico` |
-| `npm run build:installer` | 构建并打包 NSIS 安装包（输出 `release/`） |
+| `npm run build:icon` | 由 `assets/pet/icon-source.png` 生成 `icon.ico`、`icon.png` 与 macOS `icon.icns` |
+| `npm run build:tray-icon` | 由 `assets/pet/tray-icon-source.png` 生成 `tray-icon.ico` 与 macOS 模板图标 `tray-iconTemplate*.png` |
+| `npm run build:installer` | 在 Windows 上构建并打包 NSIS 安装包（输出 `release/`） |
+| `npm run build:installer:mac` | 在 macOS 上构建 dmg 与 zip 安装包（x64 + arm64，输出 `release/`） |
 | `npm run new-plugin -- <id>` | 生成插件脚手架（默认落 `D:\Data\PetHub\plugins`，`--builtin` 落 `plugins/`，`--template basic\|http` 选模板） |
 | `npm run build:pet-sheet` | 读取 `assets/pet/actions.json` 合成宠物图集、图集清单与预览图 |
 | `npm run check:atlas` | 校验图集帧、锚点、色板与动作目录一致性 |
@@ -37,12 +38,29 @@
 
 - 安装包：NSIS 按用户安装（`perMachine: false`），安装向导可改目录，创建桌面与开始菜单快捷方式。
 - 免安装目录：`release/win-unpacked/`，可直接运行排查打包问题。
-- 打包缓存：`ELECTRON_BUILDER_CACHE` 默认 `D:\Data\electron-builder\cache`；下载走
+- 打包缓存：Windows 上 `ELECTRON_BUILDER_CACHE` 默认 `D:\Data\electron-builder\cache`，macOS 上默认
+  `~/Library/Caches/electron-builder`；下载走
   `https://npmmirror.com/mirrors/electron-builder-binaries/`（可用同名环境变量覆盖）。
 - 内置插件随包分发到 `安装目录\resources\plugins`；插件模板在 `resources/templates`；`@pet/plugin-sdk` 与 `@pet/ui` 源码在
   `resources/plugin-sdk`、`resources/ui`，用户插件在运行时由 esbuild 编译，二进制取自
   `resources/app.asar.unpacked`（electron-vite 产物顶部已注入 `ESBUILD_BINARY_PATH`）。
 - 当前未做代码签名，首次运行可能出现 SmartScreen 提示，属预期。
+
+### macOS 安装包
+
+macOS 安装包（`.dmg` 安装镜像 + `.zip`，同时构建 x64 与 arm64）需在 macOS 上打包，Windows 无法直接生成 dmg。
+
+- 本地构建（macOS，Node.js ≥ 22.12）：`npm ci && npm run build:installer:mac`，产物输出到
+  `release/PetHub-<版本>-<arch>.dmg` 与 `release/PetHub-<版本>-<arch>.zip`。
+- 没有 Mac 时：使用 GitHub Actions 工作流 [`.github/workflows/release-mac.yml`](.github/workflows/release-mac.yml)
+  （Actions 页手动运行「Release macOS」，或推送 `v*` tag），从 `PetHub-macOS` artifact 下载 dmg/zip。
+- 图标：`npm run build:icon` 同时生成 `icon.ico` / `icon.icns`；`npm run build:tray-icon` 同步生成
+  macOS 菜单栏模板图标 `tray-iconTemplate.png` 与 `tray-iconTemplate@2x.png`。
+- 当前未配置 Apple Developer ID 签名与公证：从网络下载的 app 可能被 Gatekeeper 拦截，首次打开可右键 → 打开，
+  或执行 `xattr -dr com.apple.quarantine /Applications/PetHub.app`。
+- 数据目录：macOS 无 D 盘，默认落在 `~/PetHubData`（可用 `PETHUB_HOME` 覆盖）；项目 `.npmrc` 的 Windows
+  下载缓存路径仅在 Windows 生效，macOS 上自动使用 Electron 默认缓存目录（CI 工作流用 `electron_config_cache`
+  指到 runner 临时目录）。
 
 ### 数据目录
 

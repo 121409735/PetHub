@@ -12,6 +12,19 @@ const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '
 const SRC = `${ROOT}assets/pet/icon-source.png`
 const OUT_DIR = `${ROOT}apps/shell/resources`
 const SIZES = [16, 24, 32, 48, 64, 128, 256]
+const ICNS_ENTRIES = [
+  { type: 'icp4', size: 16 },
+  { type: 'icp5', size: 32 },
+  { type: 'icp6', size: 64 },
+  { type: 'ic07', size: 128 },
+  { type: 'ic08', size: 256 },
+  { type: 'ic09', size: 512 },
+  { type: 'ic10', size: 1024 },
+  { type: 'ic11', size: 32 },
+  { type: 'ic12', size: 64 },
+  { type: 'ic13', size: 256 },
+  { type: 'ic14', size: 512 },
+]
 
 function squareCrop(img, padding = 1.08) {
   const { width: w, height: h, data } = img
@@ -69,13 +82,38 @@ function encodeIco(entries) {
   return Buffer.concat([header, dir, ...entries.map((entry) => entry.data)])
 }
 
+function encodeIcns(entries) {
+  const chunks = entries.map(({ type, data }) => {
+    const header = Buffer.alloc(8)
+    header.write(type, 0, 4, 'ascii')
+    header.writeUInt32BE(data.length + 8, 4)
+    return Buffer.concat([header, data])
+  })
+  const header = Buffer.alloc(8)
+  header.write('icns', 0, 4, 'ascii')
+  header.writeUInt32BE(8 + chunks.reduce((sum, chunk) => sum + chunk.length, 0), 4)
+  return Buffer.concat([header, ...chunks])
+}
+
 const base = squareCrop(cutoutWhiteBg(decodePng(readFileSync(SRC))))
 quantizeToPalette(base.width, base.height, base.data, PALETTE)
 const entries = SIZES.map((size) => ({
   size,
   data: encodePng(size, size, resizeArea(base, size, size).data),
 }))
+const icnsEntries = ICNS_ENTRIES.map(({ type, size }) => ({
+  type,
+  data: encodePng(size, size, resizeArea(base, size, size).data),
+}))
 mkdirSync(OUT_DIR, { recursive: true })
 writeFileSync(`${OUT_DIR}/icon.ico`, encodeIco(entries))
 writeFileSync(`${OUT_DIR}/icon.png`, entries[entries.length - 1].data)
-console.log('saved', `${OUT_DIR}/icon.ico`, `sizes=${SIZES.join(',')}`, `base=${base.width}`)
+writeFileSync(`${OUT_DIR}/icon.icns`, encodeIcns(icnsEntries))
+console.log(
+  'saved',
+  `${OUT_DIR}/icon.ico`,
+  `${OUT_DIR}/icon.icns`,
+  `ico=${SIZES.join(',')}`,
+  `icns=${ICNS_ENTRIES.map((entry) => entry.size).join(',')}`,
+  `base=${base.width}`,
+)

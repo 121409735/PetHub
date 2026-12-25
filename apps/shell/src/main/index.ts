@@ -801,9 +801,10 @@ async function confirmDomainAccess(pluginId: string, origin: string): Promise<bo
 }
 
 function trayIconPath(): string {
+  const file = process.platform === 'darwin' ? 'tray-iconTemplate.png' : 'tray-icon.ico'
   return app.isPackaged
-    ? join(process.resourcesPath, 'tray-icon.ico')
-    : join(app.getAppPath(), 'resources', 'tray-icon.ico')
+    ? join(process.resourcesPath, file)
+    : join(app.getAppPath(), 'resources', file)
 }
 
 function buildTrayMenu(): Menu {
@@ -852,6 +853,7 @@ function setMenuStyle(style: MenuStyle): void {
 function createTray(): void {
   if (tray !== null) return
   const icon = nativeImage.createFromPath(trayIconPath())
+  if (process.platform === 'darwin') icon.setTemplateImage(true)
   const created = new Tray(icon)
   created.setToolTip('PetHub')
   created.setContextMenu(buildTrayMenu())
@@ -1480,9 +1482,48 @@ function registerAvatarProtocol(): void {
   })
 }
 
+function setupApplicationMenu(): void {
+  if (process.platform !== 'darwin') {
+    Menu.setApplicationMenu(null)
+    return
+  }
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      {
+        label: app.name,
+        submenu: [
+          { role: 'about' },
+          { type: 'separator' },
+          { role: 'hide' },
+          { role: 'hideOthers' },
+          { role: 'unhide' },
+          { type: 'separator' },
+          { role: 'quit' },
+        ],
+      },
+      {
+        label: '编辑',
+        submenu: [
+          { role: 'undo' },
+          { role: 'redo' },
+          { type: 'separator' },
+          { role: 'cut' },
+          { role: 'copy' },
+          { role: 'paste' },
+          { role: 'selectAll' },
+        ],
+      },
+      {
+        label: '窗口',
+        submenu: [{ role: 'minimize' }, { role: 'close' }],
+      },
+    ]),
+  )
+}
+
 void app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return
-  Menu.setApplicationMenu(null)
+  setupApplicationMenu()
   panelSizes = loadPanelSizes(PANEL_SIZES_PATH)
   registerPanelProtocol()
   registerAvatarProtocol()

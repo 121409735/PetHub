@@ -24,6 +24,7 @@
     "build:icon": "node scripts/build-icon.mjs",
     "build:tray-icon": "node scripts/build-tray-icon.mjs",
     "build:installer": "node scripts/build-installer.mjs",
+    "build:installer:mac": "node scripts/build-installer.mjs --mac",
     "check:atlas": "node scripts/check-pet-atlas.mjs",
     "check:skins": "node scripts/check-pet-atlas.mjs --all-skins"
   },

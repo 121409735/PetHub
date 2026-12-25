@@ -7,7 +7,6 @@ directories:
   buildResources: resources
 
 electronVersion: 45.8.1
-electronDist: ../../node_modules/electron/dist
 
 files:
   - out/**
@@ -31,6 +30,10 @@ extraResources:
       - '**/*'
   - from: resources/tray-icon.ico
     to: tray-icon.ico
+  - from: resources/tray-iconTemplate.png
+    to: tray-iconTemplate.png
+  - from: resources/tray-iconTemplate@2x.png
+    to: tray-iconTemplate@2x.png
 
 win:
   target:
@@ -53,3 +56,17 @@ nsis:
   uninstallerIcon: resources/icon.ico
   installerHeaderIcon: resources/icon.ico
   artifactName: PetHub-Setup-${version}.${ext}
+
+mac:
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+    - target: zip
+      arch:
+        - x64
+        - arm64
+  icon: resources/icon.icns
+  category: public.app-category.utilities
+  artifactName: PetHub-${version}-${arch}.${ext}

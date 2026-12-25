@@ -112,6 +112,16 @@ function encodeIco(entries) {
   return Buffer.concat([header, dir, ...entries.map((entry) => entry.data)])
 }
 
+function toTemplate(img) {
+  const data = Buffer.from(img.data)
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = 0
+    data[i + 1] = 0
+    data[i + 2] = 0
+  }
+  return { width: img.width, height: img.height, data }
+}
+
 const cropped = squareCrop(cutoutWhiteBg(decodePng(readFileSync(SRC))))
 quantizeToPalette(cropped.width, cropped.height, cropped.data, PALETTE)
 const base = prepareSmall(cropped)
@@ -119,6 +129,22 @@ const entries = SIZES.map((size) => ({
   size,
   data: encodePng(size, size, resizeArea(base, size, size).data),
 }))
+const templateBase = toTemplate(base)
 mkdirSync(OUT_DIR, { recursive: true })
 writeFileSync(`${OUT_DIR}/tray-icon.ico`, encodeIco(entries))
-console.log('saved', `${OUT_DIR}/tray-icon.ico`, `sizes=${SIZES.join(',')}`, `base=${base.width}`)
+writeFileSync(
+  `${OUT_DIR}/tray-iconTemplate.png`,
+  encodePng(16, 16, resizeArea(templateBase, 16, 16).data),
+)
+writeFileSync(
+  `${OUT_DIR}/tray-iconTemplate@2x.png`,
+  encodePng(32, 32, resizeArea(templateBase, 32, 32).data),
+)
+console.log(
+  'saved',
+  `${OUT_DIR}/tray-icon.ico`,
+  `${OUT_DIR}/tray-iconTemplate.png`,
+  `${OUT_DIR}/tray-iconTemplate@2x.png`,
+  `sizes=${SIZES.join(',')}`,
+  `base=${base.width}`,
+)
